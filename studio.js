@@ -2,7 +2,8 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const KEY="pocketcode.studio.v1";
 const isMobile=()=>innerWidth<900;
-let S=load(); // {name, tpl, files:{path:content}, open:[], active}
+let S=load()||blank();function blank(){return {name:"workspace",tpl:"blank",files:{},open:[],active:null}}
+let saveT;function saveSoon(){clearTimeout(saveT);saveT=setTimeout(save,400)}addEventListener("pagehide",()=>{try{save()}catch(e){}}); // {name, tpl, files:{path:content}, open:[], active}
 let editor, models={}, collapsed={}, wc=null, shellInput=null, term=null, fit=null, wcState="off", serverUrl=null, tm, syncT;
 
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.files?s:null}catch(e){return null}}
@@ -57,10 +58,10 @@ $("#btnNewFile").onclick=()=>{const n=(prompt("File path (e.g. src/Header.jsx)")
 $("#btnNewFolder").onclick=()=>{const n=(prompt("Folder name")||"").trim().replace(/^\/+|\/+$/g,"");if(!n)return;const p=n+"/.gitkeep";S.files[p]="";wcWrite(p,"");renderTree();save()};
 
 /* ---------- editor ---------- */
-function modelFor(p){if(!models[p]){models[p]=monaco.editor.createModel(S.files[p]||"",lang(p),monaco.Uri.parse("file:///"+p));models[p].onDidChangeContent(()=>{S.files[p]=models[p].getValue();save();wcWriteDebounced(p);if(!wc&&$("#autoStatic")&&S.tpl==="static")staticPreview()})}return models[p]}
+function modelFor(p){if(!models[p]){models[p]=monaco.editor.createModel(S.files[p]||"",lang(p),monaco.Uri.parse("file:///"+p));models[p].onDidChangeContent(()=>{S.files[p]=models[p].getValue();saveSoon();wcWriteDebounced(p);if(!wc&&$("#autoStatic")&&S.tpl==="static")staticPreview()})}return models[p]}
 function openFile(p){
   const w=$("#welcome");
-  if(!p||S.files[p]==null){w.hidden=false;w.innerHTML="<div><h2>PocketCode Studio</h2><p>Open a file from the Files tab.</p></div>";renderTabs();return}
+  if(!p||S.files[p]==null){w.hidden=false;showWelcome();renderTabs();return}
   w.hidden=true;S.active=p;if(!S.open.includes(p))S.open.push(p);
   if(editor){editor.setModel(modelFor(p))}
   renderTabs();renderTree();save();$("#crumbs").textContent=p.split("/").join("  ›  ");$("#stLang").textContent=lang(p)}
@@ -79,8 +80,19 @@ function initEditor(){
     editor.addAction({id:"pc.deploy",label:"PocketCode: Deploy to Vercel",run:vercelSheet});
     editor.addAction({id:"pc.codespace",label:"PocketCode: Open in GitHub Codespaces",run:codespace});
     editor.addAction({id:"pc.zip",label:"PocketCode: Download ZIP",run:zip});
+    const touch=isMobile()||matchMedia("(pointer:coarse)").matches;
+    if(touch)editor.updateOptions({
+      acceptSuggestionOnEnter:"off",acceptSuggestionOnCommitCharacter:false,tabCompletion:"off",snippetSuggestions:"none",
+      wordBasedSuggestions:"currentDocument",suggestSelection:"recentlyUsedByPrefix",quickSuggestionsDelay:300,
+      quickSuggestions:{other:true,comments:false,strings:false},
+      suggest:{matchOnWordStartOnly:true,showSnippets:false,showKeywords:true,showWords:true,preview:false,filterGraceful:false,localityBonus:true,insertMode:"replace",showStatusBar:false,maxVisibleSuggestions:6},
+      parameterHints:{enabled:false},hover:{enabled:false},occurrencesHighlight:"off",selectionHighlight:false,matchBrackets:"near",
+      renderLineHighlight:"line",smoothScrolling:false,bracketPairColorization:{enabled:false},guides:{indentation:false,bracketPairs:false},
+      folding:false,glyphMargin:false,lineNumbersMinChars:3,codeLens:false,links:false,colorDecorators:false,minimap:{enabled:false},formatOnType:false,formatOnPaste:false,lightbulb:{enabled:"off"}});
+    const ta=editor.getDomNode().querySelector("textarea");
+    if(ta){ta.setAttribute("autocapitalize","none");ta.setAttribute("autocorrect","off");ta.setAttribute("autocomplete","off");ta.setAttribute("spellcheck","false");ta.setAttribute("enterkeyhint","enter");ta.setAttribute("data-gramm","false")}
     window.__editor=editor;
-    if(!S){chooser()}else{S.open=S.open||[];openFile(S.active||Object.keys(S.files)[0]);}
+    S.open=S.open||[];openFile(S.active||Object.keys(S.files)[0]);
   });
 }
 $("#keyRow").addEventListener("mousedown",e=>e.preventDefault());
@@ -91,11 +103,68 @@ $("#btnPalette").onclick=()=>{if(isMobile())setView("editor");editor&&(editor.fo
 /* ---------- sheets ---------- */
 function sheet(html,init){$("#sheetBody").innerHTML=html;$("#sheet").hidden=false;init&&init($("#sheetBody"));$("#sheet").onclick=e=>{if(e.target.id==="sheet")closeSheet()}}
 function closeSheet(){$("#sheet").hidden=true}
-function chooser(){
-  sheet(`<h3>New project</h3><p>Pick a starter. You can change everything later.</p>${Object.entries(PROJECTS).map(([k,t])=>`<button class="opt" data-t="${k}"><b>${t.label}</b><span>${t.desc}</span></button>`).join("")}`,d=>d.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{newProject(b.dataset.t);closeSheet()}))}
-function newProject(t){Object.values(models).forEach(m=>m.dispose());models={};const P=PROJECTS[t];S={name:t+"-app",tpl:t,files:{...P.files},open:[],active:P.files["src/App.jsx"]?"src/App.jsx":P.files["src/App.vue"]?"src/App.vue":P.files["main.js"]?"main.js":"index.html"};save();renderTree();openFile(S.active);if(wc)wc.mount(toTree(S.files)).then(()=>{term&&term.writeln("\r\n\x1b[36m[new project mounted]\x1b[0m")});if(t==="static")staticPreview()}
-$("#btnMore").onclick=()=>sheet(`<h3>Project</h3><button class="opt" id="o1"><b>New project</b><span>Replaces this project on this device</span></button><button class="opt" id="o2"><b>Publish</b><span>GitHub, Vercel, Codespaces</span></button><button class="opt" id="o3"><b>Download ZIP</b></button><button class="opt" id="o4"><b>About &amp; limits</b></button><button class="cancel">Close</button>`,d=>{
-  d.querySelector(".cancel").onclick=closeSheet;d.querySelector("#o1").onclick=()=>{closeSheet();if(confirm("Replace the current project? Download the ZIP first if you want to keep it."))chooser()};
+/* ---------- open / new (VS Code style) ---------- */
+const SKIP=/^(node_modules|\.git|dist|build|\.next|\.cache|\.vercel)(\/|$)/;
+const BIN=/\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|mp[34]|woff2?|ttf|otf|eot|apk|so|exe|bin|wasm|jar)$/i;
+function showWelcome(){
+  const w=$("#welcome");
+  w.innerHTML=`<div class="wl"><h2>PocketCode</h2><p>Open your code from the phone, or start a new file.</p>
+  <button data-w="folder"><b>Open Folder</b><span>Pick a project folder</span></button>
+  <button data-w="files"><b>Open File</b><span>Pick one or more files</span></button>
+  <button data-w="new"><b>New File</b><span>Start from an empty file</span></button>
+  <button data-w="zip"><b>Open ZIP</b><span>Open a zipped project</span></button>
+  <p class="muted">Run your code in the Terminal tab. Publish sends it to GitHub and Vercel.</p></div>`;
+  w.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>({folder:openFolder,files:openFiles,new:()=>$("#btnNewFile").click(),zip:openZip})[b.dataset.w]());
+}
+function pickInput(id,attrs,onfiles){
+  let i=document.getElementById(id);
+  if(!i){i=document.createElement("input");i.type="file";i.id=id;i.style.display="none";Object.entries(attrs).forEach(([k,v])=>i.setAttribute(k,v));document.body.appendChild(i);i.onchange=()=>{const f=[...i.files];i.value="";f.length&&i._cb(f)}}
+  i._cb=onfiles;i.click();
+}
+async function load_(list,name,replace){
+  let n=0,skipped=0;const add={};
+  for(const {path,file} of list){
+    if(!path||SKIP.test(path)||BIN.test(path)||file.size>1500000){skipped++;continue}
+    try{const t=await file.text();if(t.includes("\u0000")){skipped++;continue}add[path]=t;n++}catch(e){skipped++}}
+  if(!n){toast("No text files found"+(skipped?" ("+skipped+" skipped)":""));return}
+  if(replace){Object.values(models).forEach(m=>m.dispose());models={};S={name:(name||"workspace").replace(/[^\w.-]+/g,"-"),tpl:"blank",files:{},open:[],active:null}}
+  Object.assign(S.files,add);
+  const first=S.files["index.html"]?"index.html":S.files["src/App.jsx"]?"src/App.jsx":S.files["src/main.jsx"]?"src/main.jsx":S.files["main.js"]?"main.js":Object.keys(add).sort()[0];
+  save();renderTree();openFile(first);
+  if(wc)wc.mount(toTree(S.files)).catch(()=>{});
+  if(isMobile())setView("editor");
+  toast("Opened "+n+" file"+(n>1?"s":"")+(skipped?", skipped "+skipped+" (binary or large)":""));
+}
+async function walkDir(h,base,out){
+  for await(const [name,e] of h.entries()){
+    const path=base?base+"/"+name:name;
+    if(SKIP.test(path))continue;
+    if(e.kind==="directory")await walkDir(e,path,out);else out.push({path,file:await e.getFile()});
+  }
+}
+window.__folderPicked=o=>{load_((o.files||[]).map(f=>({path:f.path,file:{size:f.text.length,text:async()=>f.text}})),o.name,true)};
+async function openFolder(){
+  if(window.AndroidApp&&window.AndroidApp.pickFolder){window.AndroidApp.pickFolder();return}
+  if(window.showDirectoryPicker){
+    try{const h=await showDirectoryPicker();const out=[];await walkDir(h,"",out);return load_(out,h.name,true)}catch(e){if(e.name==="AbortError")return}
+  }
+  pickInput("pcDir",{webkitdirectory:"",multiple:""},async files=>{
+    const rel=files.some(f=>f.webkitRelativePath);
+    const top=rel?files[0].webkitRelativePath.split("/")[0]:"workspace";
+    if(!rel)toast("This phone's file picker cannot open folders. Select all the files, or use Open ZIP.");
+    load_(files.map(f=>({path:rel?f.webkitRelativePath.split("/").slice(1).join("/"):f.name,file:f})),top,true)});
+}
+function openFiles(){pickInput("pcFiles",{multiple:""},files=>load_(files.map(f=>({path:f.name,file:f})),"workspace",!Object.keys(S.files).length))}
+function openZip(){pickInput("pcZip",{accept:".zip,application/zip"},async fs=>{
+  try{const z=await JSZip.loadAsync(fs[0]);const out=[];const names=Object.keys(z.files).filter(n=>!z.files[n].dir);
+    const top=names.length&&names.every(n=>n.split("/").length>1&&n.split("/")[0]===names[0].split("/")[0])?names[0].split("/")[0]+"/":"";
+    for(const n of names){const b=await z.files[n].async("blob");out.push({path:n.slice(top.length),file:b})}
+    load_(out,fs[0].name.replace(/\.zip$/i,""),true)}catch(e){toast("Could not read that ZIP")}})}
+function newWorkspace(){Object.values(models).forEach(m=>m.dispose());models={};S=blank();save();renderTree();openFile(null);if(isMobile())setView("editor")}
+$("#btnMore").onclick=()=>sheet(`<h3>Project</h3><button class="opt" id="o5"><b>Open Folder</b><span>From your phone files</span></button><button class="opt" id="o6"><b>Open File</b><span>One or more files</span></button><button class="opt" id="o7"><b>Open ZIP</b></button><button class="opt" id="o1"><b>New empty workspace</b><span>Clears this project on this device</span></button><button class="opt" id="o2"><b>Publish</b><span>GitHub, Vercel, Codespaces</span></button><button class="opt" id="o3"><b>Download ZIP</b></button><button class="opt" id="o4"><b>About &amp; limits</b></button><button class="cancel">Close</button>`,d=>{
+  d.querySelector(".cancel").onclick=closeSheet;
+  d.querySelector("#o1").onclick=()=>{closeSheet();if(confirm("Clear the current workspace? Download the ZIP first if you want to keep it."))newWorkspace()};
+  d.querySelector("#o5").onclick=()=>{closeSheet();openFolder()};d.querySelector("#o6").onclick=()=>{closeSheet();openFiles()};d.querySelector("#o7").onclick=()=>{closeSheet();openZip()};
   d.querySelector("#o2").onclick=()=>{closeSheet();setView("git")};d.querySelector("#o3").onclick=()=>{closeSheet();zip()};d.querySelector("#o4").onclick=()=>{closeSheet();about()}});
 function about(){sheet(`<h3>How it runs</h3><p><b>On this device:</b> a real Node.js and npm run inside your browser (WebContainers). It works on Chrome and Edge, and needs a phone with enough memory. Heavy installs make a phone warm.</p><p><b>In the cloud (free):</b> Push to GitHub, then Deploy to Vercel to build in Vercel's cloud, or open a full cloud VS Code in GitHub Codespaces (free monthly hours, billed only if you add a card).</p><p>Not supported: Python, Java, Docker, native npm packages, databases that need a server.</p><button class="cancel">Close</button>`,d=>d.querySelector(".cancel").onclick=closeSheet)}
 
@@ -117,12 +186,9 @@ async function bootWC(){
   shellInput=proc.input.getWriter();term.onData(d=>shellInput.write(d));
   term.onResize(({cols,rows})=>proc.resize({cols,rows}));
   status("Node ready",1);return wc}
-async function run(){
-  if(S.tpl==="static"||!S.files["package.json"]){staticPreview();if(isMobile())setView("preview");else panelTab("preview");return}
-  if(isMobile())setView("terminal");else panelTab("terminal");
-  try{await bootWC();status("Installing...");shellInput.write("npm install && npm run dev\r")}catch(e){banner(e.message);term.writeln("\x1b[31m"+e.message+"\x1b[0m")}}
+async function run(){if(!S.files["index.html"]){toast("No index.html to preview. Run your code in the Terminal tab.");return}staticPreview();if(isMobile())setView("preview");else panelTab("preview")}
 $("#btnRun").onclick=run;
-$("#btnReloadPrev").onclick=()=>{const f=$("#preview");if(S.tpl==="static"||!serverUrl)staticPreview();else f.src=f.src};
+$("#btnReloadPrev").onclick=()=>{const f=$("#preview");if(!S.files["package.json"]||!serverUrl)staticPreview();else f.src=f.src};
 $("#btnOpenPrev").onclick=()=>{if(serverUrl)window.open(serverUrl,"_blank")};
 function wcWrite(p,c){if(!wc)return;const dir=p.split("/").slice(0,-1).join("/");(dir?wc.fs.mkdir(dir,{recursive:true}):Promise.resolve()).then(()=>wc.fs.writeFile(p,c)).catch(()=>{})}
 function wcWriteDebounced(p){if(!wc)return;clearTimeout(syncT);syncT=setTimeout(()=>wcWrite(p,S.files[p]),250)}
@@ -137,7 +203,7 @@ function staticPreview(){
   $("#preview").removeAttribute("src");$("#preview").srcdoc=html;$("#prevUrl").textContent="Static preview (no install needed)";panelTab("preview");status("Static preview",1)}
 
 /* ---------- publish ---------- */
-const src=()=>Object.entries(S.files).filter(([p])=>!p.startsWith("node_modules/")&&!p.startsWith("dist/"));
+const src=()=>{const e=Object.entries(S.files).filter(([p])=>!SKIP.test(p)&&!/(^|\/)\.env(\.|$)/.test(p));if(!S.files[".gitignore"])e.push([".gitignore","node_modules\ndist\n.env\n.env.*\n.vercel\n.DS_Store\n"]);return e};
 async function zip(){const z=new JSZip();src().forEach(([p,c])=>z.file(p,c));const b=await z.generateAsync({type:"blob"});if(window.AndroidApp){const r=new FileReader();r.onload=()=>{window.AndroidApp.saveFile(S.name+".zip",String(r.result).split(",")[1]);toast("Saved to Downloads")};r.readAsDataURL(b);return}const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=S.name+".zip";a.click();toast("ZIP downloaded")}
 function paste(id){return async()=>{try{$(id).value=(await navigator.clipboard.readText()).trim()}catch(e){toast("Long-press the box and paste")}}}
 function githubSheet(){
