@@ -10,7 +10,7 @@ const toast=m=>{const t=$("#toast");if(!t)return;t.textContent=m;t.hidden=false;
 const mode=()=>localStorage.getItem(MODE_K)||"sandbox";
 const token=()=>localStorage.getItem(TOKEN_K)||"";
 
-box.insertAdjacentHTML("afterbegin",`<div id="tmxBar"><div class="seg"><button data-m="sandbox">Sandbox</button><button data-m="termux"><i id="tmxDot"></i>Termux</button></div><div class="grow"></div><button class="mini" id="tmxSend" hidden>Send project</button><button class="mini" id="tmxDisc" hidden>Disconnect Termux</button></div><div id="tmxTerm" hidden></div><div id="tmxCard" hidden></div>`);
+box.insertAdjacentHTML("afterbegin",`<div id="tmxBar"><div class="seg"><button data-m="sandbox">Sandbox</button><button data-m="termux"><i id="tmxDot"></i>Termux</button></div><div class="grow"></div><button class="mini" id="tmxSend" hidden>Send files</button><button class="mini" id="tmxDisc" hidden title="Disconnect Termux">Disconnect</button></div><div id="tmxTerm" hidden></div><div id="tmxCard" hidden></div>`);
 const bar=$("#tmxBar");
 
 function setState(s){state=s;$("#tmxDot").className=s;$("#tmxSend").hidden=$("#tmxDisc").hidden=s!=="on";render()}
