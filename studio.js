@@ -213,7 +213,7 @@ function githubSheet(){
    $("#gt").value=localStorage.getItem("pc.gh")||"";$("#gr").value=localStorage.getItem("pc.ghrepo")||S.name;$("#gp").onclick=paste("#gt");d.querySelector(".cancel").onclick=closeSheet;
    $("#go").onclick=pushGithub})}
 async function pushGithub(){
-  const tok=$("#gt").value.trim(),repo=$("#gr").value.trim().replace(/[^\w.\-]/g,"-"),msg=$("#gm").value||"Update";const st=$("#gs");const say=(t,c)=>{st.className=c||"";st.textContent=t};
+  const PF=window.__pf;window.__pf=null;const tok=PF?PF.tok:$("#gt").value.trim(),repo=(PF?PF.repo:$("#gr").value).trim().replace(/[^\w.\-]/g,"-"),msg=PF?PF.msg:($("#gm").value||"Update");const st=PF?PF.st:$("#gs");const say=(t,c)=>{st.className=c||"";st.textContent=t};
   if(!tok||!repo)return say("Token and repository name are needed","bad");localStorage.setItem("pc.gh",tok);localStorage.setItem("pc.ghrepo",repo);
   const H={Authorization:"Bearer "+tok,Accept:"application/vnd.github+json","Content-Type":"application/json"};const api=(p,o)=>fetch("https://api.github.com"+p,Object.assign({headers:H},o));
   const b64=s=>btoa(unescape(encodeURIComponent(s)));
@@ -248,7 +248,7 @@ function publishAll(){
       if(!pr.ok&&pr.status!==409){const e=await pr.json();throw new Error((e.error&&e.error.message)||"Could not link Vercel")}
       const dr=await fetch("https://api.vercel.com/v13/deployments?skipAutoDetectionConfirmation=1",{method:"POST",headers:V,body:JSON.stringify({name,project:name,target:"production",gitSource:{type:"github",repoId:r.repoId,ref:"main"}})});const j=await dr.json();if(!dr.ok)throw new Error((j.error&&j.error.message)||"Deploy failed");
       for(let i=0;i<90;i++){await new Promise(x=>setTimeout(x,2500));const s=await(await fetch("https://api.vercel.com/v13/deployments/"+j.id,{headers:V})).json();
-        if(s.readyState==="READY"){const a=(s.alias&&s.alias[0])||j.url;say(`Live: <a target="_blank" rel="noopener" href="https://${a}">https://${a}</a><br>Repo: <a target="_blank" rel="noopener" href="https://github.com/${r.user}/${r.repo}">github.com/${r.user}/${r.repo}</a>`,"ok");return}
+        if(s.readyState==="READY"){const a=(s.alias&&s.alias[0])||j.url;localStorage.setItem("pc.pub",JSON.stringify({user:r.user,repo:r.repo,name,url:"https://"+a}));renderPub();say(`Live: <a target="_blank" rel="noopener" href="https://${a}">https://${a}</a><br>Repo: <a target="_blank" rel="noopener" href="https://github.com/${r.user}/${r.repo}">github.com/${r.user}/${r.repo}</a>`,"ok");return}
         if(s.readyState==="ERROR"||s.readyState==="CANCELED")throw new Error("Vercel build failed. Open the project on vercel.com for the log.");say("Building in the cloud... ("+(s.readyState||"queued").toLowerCase()+")","ok")}
     }catch(e){say(e.message+` <a target="_blank" rel="noopener" href="https://vercel.com/new/import?s=${encodeURIComponent("https://github.com/"+r.user+"/"+r.repo)}">Connect on Vercel manually</a>`,"bad")}}})}
 function codespace(){const u=localStorage.getItem("pc.ghuser"),r=localStorage.getItem("pc.ghrepo");if(!u||!r){toast("Push to GitHub first");return githubSheet()}window.open(`https://codespaces.new/${u}/${r}`,"_blank")}
@@ -279,4 +279,25 @@ if(!window.crossOriginIsolated)status("Runtime needs Chrome/Edge (static preview
 window.__S=()=>S;
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
 let dip=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();dip=e;const b=document.createElement("button");b.className="tb";b.textContent="Install app";b.onclick=async()=>{dip.prompt();await dip.userChoice;b.remove()};$("#titlebar").insertBefore(b,$("#btnRun"))});
+
+/* ---------- publish status card ---------- */
+function renderPub(){
+  const box=$("#pubCard");if(!box)return;let p=null;try{p=JSON.parse(localStorage.getItem("pc.pub")||"null")}catch(e){}
+  if(!p||!localStorage.getItem("pc.gh")){box.hidden=true;return}
+  box.hidden=false;
+  box.innerHTML=`<div class="pubh">Connected</div><div class="pubr">GitHub: <a target="_blank" rel="noopener" href="https://github.com/${p.user}/${p.repo}">${p.user}/${p.repo}</a></div><div class="pubr">Live: <a target="_blank" rel="noopener" href="${p.url}">${p.url.replace("https://","")}</a></div><div class="pubr" id="pubStat">Deploy status: checking...</div><button class="blk" id="pubPush">Push changes</button><button class="blk ghost" id="pubRef">Refresh status</button><p id="pubSt" class="muted"></p>`;
+  $("#pubRef").onclick=()=>pubStatus(p);
+  $("#pubPush").onclick=async()=>{const st=$("#pubSt");window.__pf={tok:localStorage.getItem("pc.gh"),repo:p.repo,msg:"Update from PocketCode",st};const r=await pushGithub();if(r){st.className="ok";st.textContent="Pushed. Vercel is building the new version...";setTimeout(()=>pubStatus(p,true),4000)}};
+  pubStatus(p);
+}
+async function pubStatus(p,poll){
+  const el=$("#pubStat");if(!el)return;const vt=localStorage.getItem("pc.vc");if(!vt){el.textContent="Deploy status: add your Vercel token (Publish) to see this";return}
+  try{const r=await fetch("https://api.vercel.com/v6/deployments?app="+encodeURIComponent(p.name)+"&limit=1",{headers:{Authorization:"Bearer "+vt}});if(!r.ok)throw 0;const d=(await r.json()).deployments[0];
+    if(!d){el.textContent="Deploy status: no deployments yet";return}
+    const st=d.state||d.readyState||"";const map={READY:"Live",BUILDING:"Building",QUEUED:"Queued",INITIALIZING:"Starting",ERROR:"Failed",CANCELED:"Canceled"};
+    el.textContent="Deploy status: "+(map[st]||st)+" ("+new Date(d.created).toLocaleTimeString()+")";
+    if(poll&&(st==="BUILDING"||st==="QUEUED"||st==="INITIALIZING"||Date.now()-d.created<20000))setTimeout(()=>pubStatus(p,true),4000)
+  }catch(e){el.textContent="Deploy status: could not read (check Vercel token)"}
+}
+renderPub();
 })();
