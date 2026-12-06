@@ -1,0 +1,195 @@
+(function(){
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const KEY="pocketcode.studio.v1";
+const isMobile=()=>innerWidth<900;
+let S=load(); // {name, tpl, files:{path:content}, open:[], active}
+let editor, models={}, collapsed={}, wc=null, shellInput=null, term=null, fit=null, wcState="off", serverUrl=null, tm, syncT;
+
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.files?s:null}catch(e){return null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Storage full")}}
+function toast(m){const t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(tm);tm=setTimeout(()=>t.hidden=true,2600)}
+const lang=p=>({js:"javascript",jsx:"javascript",mjs:"javascript",ts:"typescript",tsx:"typescript",json:"json",html:"html",vue:"html",css:"css",scss:"scss",md:"markdown",svg:"xml"}[p.split(".").pop().toLowerCase()]||"plaintext");
+
+/* ---------- views ---------- */
+function setView(v){
+  document.body.dataset.view=v;
+  $$("#activity button,#bottomnav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  if(v==="terminal"||v==="preview"){panelTab(v);setTimeout(()=>fit&&fit.fit(),50)}
+  if(v==="git"){$("#tree").hidden=true;$("#gitPane").hidden=false;$("#sideTitle").textContent="PUBLISH"}
+  else if(v==="files"){$("#tree").hidden=false;$("#gitPane").hidden=true;$("#sideTitle").textContent="EXPLORER"}
+  if(v==="editor"&&editor)setTimeout(()=>editor.layout(),30);
+}
+function panelTab(p){$$("#panelTabs [data-p]").forEach(b=>b.classList.toggle("on",b.dataset.p===p));$("#termBox").hidden=p!=="terminal";$("#prevBox").hidden=p!=="preview";if(p==="terminal")setTimeout(()=>fit&&fit.fit(),30)}
+$$("#activity button,#bottomnav button").forEach(b=>b.onclick=()=>{
+  const v=b.dataset.v;
+  if(!isMobile()){ if(v==="files"||v==="git")return setView(v); if(v==="terminal"||v==="preview")return panelTab(v); return editor&&editor.focus() }
+  setView(v)});
+$$("#panelTabs [data-p]").forEach(b=>b.onclick=()=>panelTab(b.dataset.p));
+$("#btnExplorer").onclick=()=>setView("files");
+
+/* ---------- file tree ---------- */
+function tree(){const root={d:{},f:[]};Object.keys(S.files).sort().forEach(p=>{const parts=p.split("/");let n=root;parts.slice(0,-1).forEach(d=>{n.d[d]=n.d[d]||{d:{},f:[],path:(n.path?n.path+"/":"")+d};n=n.d[d]});n.f.push(p)});return root}
+function renderTree(){
+  const box=$("#tree");box.innerHTML="";
+  (function walk(n,depth){
+    Object.keys(n.d).sort().forEach(k=>{const d=n.d[k];const r=row(depth,(collapsed[d.path]?"▸":"▾"),k,false,()=>{collapsed[d.path]=!collapsed[d.path];renderTree()},d.path,true);box.appendChild(r);if(!collapsed[d.path])walk(d,depth+1)});
+    n.f.forEach(p=>box.appendChild(row(depth,"",p.split("/").pop(),p===S.active,()=>{openFile(p);if(isMobile())setView("editor")},p,false)));
+  })(tree(),0);
+  $("#projName").textContent=S.name;
+}
+function row(depth,ico,name,on,click,path,isDir){
+  const r=document.createElement("div");r.className="row"+(on?" on":"");r.style.paddingLeft=(8+depth*14)+"px";r.setAttribute("role","treeitem");
+  r.innerHTML=`<span class="ico"></span><span class="nm"></span><button class="dots" aria-label="Options">⋯</button>`;
+  r.children[0].textContent=ico||fileIcon(name);r.children[1].textContent=name;r.onclick=e=>{if(e.target.classList.contains("dots"))return;click()};
+  r.children[2].onclick=e=>{e.stopPropagation();itemMenu(path,isDir)};return r}
+function fileIcon(n){const e=n.split(".").pop();return({js:"JS",jsx:"⚛",ts:"TS",tsx:"⚛",json:"{}",html:"◇",css:"#",vue:"V",md:"M"}[e])||"·"}
+function itemMenu(path,isDir){
+  sheet(`<h3></h3><button class="opt" id="m1"><b>Rename</b></button><button class="opt" id="m2"><b>Delete</b></button><button class="cancel">Cancel</button>`,d=>{
+    d.querySelector("h3").textContent=path;
+    d.querySelector(".cancel").onclick=closeSheet;
+    d.querySelector("#m1").onclick=()=>{closeSheet();const n=prompt("New path",path);if(n&&n!==path)rename(path,n.replace(/^\/+/,""),isDir)};
+    d.querySelector("#m2").onclick=()=>{closeSheet();if(confirm("Delete "+path+(isDir?" and everything in it":"")+"?"))del(path,isDir)}})}
+function inDir(p,dir,isDir){return isDir?p===dir||p.startsWith(dir+"/"):p===dir}
+function rename(path,n,isDir){Object.keys(S.files).filter(p=>inDir(p,path,isDir)).forEach(p=>{const np=n+p.slice(path.length);S.files[np]=S.files[p];delete S.files[p];if(models[p]){models[p].dispose();delete models[p]}wcMove(p,np);S.open=S.open.map(x=>x===p?np:x);if(S.active===p)S.active=np});afterChange()}
+function del(path,isDir){Object.keys(S.files).filter(p=>inDir(p,path,isDir)).forEach(p=>{delete S.files[p];if(models[p]){models[p].dispose();delete models[p]}wcRm(p);S.open=S.open.filter(x=>x!==p)});if(!S.files[S.active])S.active=S.open[0]||Object.keys(S.files)[0]||null;afterChange()}
+function afterChange(){save();renderTree();openFile(S.active)}
+$("#btnNewFile").onclick=()=>{const n=(prompt("File path (e.g. src/Header.jsx)")||"").trim().replace(/^\/+/,"");if(!n)return;if(S.files[n]!=null)return toast("Already exists");S.files[n]="";wcWrite(n,"");openFile(n);if(isMobile())setView("editor")};
+$("#btnNewFolder").onclick=()=>{const n=(prompt("Folder name")||"").trim().replace(/^\/+|\/+$/g,"");if(!n)return;const p=n+"/.gitkeep";S.files[p]="";wcWrite(p,"");renderTree();save()};
+
+/* ---------- editor ---------- */
+function modelFor(p){if(!models[p]){models[p]=monaco.editor.createModel(S.files[p]||"",lang(p),monaco.Uri.parse("file:///"+p));models[p].onDidChangeContent(()=>{S.files[p]=models[p].getValue();save();wcWriteDebounced(p);if(!wc&&$("#autoStatic")&&S.tpl==="static")staticPreview()})}return models[p]}
+function openFile(p){
+  const w=$("#welcome");
+  if(!p||S.files[p]==null){w.hidden=false;w.innerHTML="<div><h2>PocketCode Studio</h2><p>Open a file from the Files tab.</p></div>";renderTabs();return}
+  w.hidden=true;S.active=p;if(!S.open.includes(p))S.open.push(p);
+  if(editor){editor.setModel(modelFor(p))}
+  renderTabs();renderTree();save();$("#crumbs").textContent=p.split("/").join("  ›  ");$("#stLang").textContent=lang(p)}
+function renderTabs(){const t=$("#tabs");t.innerHTML="";S.open=S.open.filter(p=>S.files[p]!=null);S.open.forEach(p=>{const d=document.createElement("div");d.className="tab"+(p===S.active?" on":"");d.innerHTML=`<span></span><span class="x" aria-label="Close">×</span>`;d.firstChild.textContent=p.split("/").pop();d.onclick=e=>{if(e.target.classList.contains("x")){S.open=S.open.filter(x=>x!==p);if(S.active===p)S.active=S.open[S.open.length-1]||null;openFile(S.active);return}openFile(p)};t.appendChild(d)})}
+function initEditor(){
+  require.config({paths:{vs:"https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs"}});
+  window.MonacoEnvironment={getWorkerUrl:()=>"data:text/javascript;charset=utf-8,"+encodeURIComponent(`self.MonacoEnvironment={baseUrl:"https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/"};importScripts("https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/base/worker/workerMain.js");`)};
+  require(["vs/editor/editor.main"],()=>{
+    monaco.editor.defineTheme("pc",{base:"vs-dark",inherit:true,rules:[],colors:{"editor.background":"#1e1e1e"}});
+    monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({noSemanticValidation:true,noSyntaxValidation:false});
+    monaco.languages.typescript.javascriptDefaults.setCompilerOptions({jsx:monaco.languages.typescript.JsxEmit.Preserve,allowNonTsExtensions:true,target:monaco.languages.typescript.ScriptTarget.ESNext});
+    editor=monaco.editor.create($("#monaco"),{theme:"pc",automaticLayout:true,minimap:{enabled:innerWidth>=1300,maxColumn:60,scale:1},fontSize:isMobile()?14:14,lineHeight:22,fontFamily:"ui-monospace,SFMono-Regular,Menlo,Consolas,monospace",tabSize:2,scrollBeyondLastLine:false,wordWrap:isMobile()?"on":"off",padding:{top:8},smoothScrolling:true,renderLineHighlight:"all",bracketPairColorization:{enabled:true},fixedOverflowWidgets:true,accessibilitySupport:"off"});
+    editor.onDidChangeCursorPosition(e=>$("#stPos").textContent=`Ln ${e.position.lineNumber}, Col ${e.position.column}`);
+    editor.addAction({id:"pc.run",label:"PocketCode: Run project",keybindings:[monaco.KeyMod.CtrlCmd|monaco.KeyCode.Enter],run:run});
+    editor.addAction({id:"pc.push",label:"PocketCode: Push to GitHub",run:githubSheet});
+    editor.addAction({id:"pc.deploy",label:"PocketCode: Deploy to Vercel",run:vercelSheet});
+    editor.addAction({id:"pc.codespace",label:"PocketCode: Open in GitHub Codespaces",run:codespace});
+    editor.addAction({id:"pc.zip",label:"PocketCode: Download ZIP",run:zip});
+    window.__editor=editor;
+    if(!S){chooser()}else{S.open=S.open||[];openFile(S.active||Object.keys(S.files)[0]);}
+  });
+}
+$("#keyRow").addEventListener("mousedown",e=>e.preventDefault());
+$("#keyRow").onclick=e=>{const b=e.target.closest("button");if(!b||!editor)return;if(b.dataset.act){editor.trigger("kb",b.dataset.act,null);return editor.focus()}
+  const i=b.dataset.i;if(b.dataset.b){const sel=editor.getSelection();editor.executeEdits("kb",[{range:sel,text:i}]);const p=editor.getPosition();editor.setPosition({lineNumber:p.lineNumber,column:p.column-1})}else editor.trigger("kb","type",{text:i});editor.focus()};
+$("#btnPalette").onclick=()=>{if(isMobile())setView("editor");editor&&(editor.focus(),editor.trigger("ui","editor.action.quickCommand",null))};
+
+/* ---------- sheets ---------- */
+function sheet(html,init){$("#sheetBody").innerHTML=html;$("#sheet").hidden=false;init&&init($("#sheetBody"));$("#sheet").onclick=e=>{if(e.target.id==="sheet")closeSheet()}}
+function closeSheet(){$("#sheet").hidden=true}
+function chooser(){
+  sheet(`<h3>New project</h3><p>Pick a starter. You can change everything later.</p>${Object.entries(PROJECTS).map(([k,t])=>`<button class="opt" data-t="${k}"><b>${t.label}</b><span>${t.desc}</span></button>`).join("")}`,d=>d.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{newProject(b.dataset.t);closeSheet()}))}
+function newProject(t){Object.values(models).forEach(m=>m.dispose());models={};const P=PROJECTS[t];S={name:t+"-app",tpl:t,files:{...P.files},open:[],active:P.files["src/App.jsx"]?"src/App.jsx":P.files["src/App.vue"]?"src/App.vue":P.files["main.js"]?"main.js":"index.html"};save();renderTree();openFile(S.active);if(wc)wc.mount(toTree(S.files)).then(()=>{term&&term.writeln("\r\n\x1b[36m[new project mounted]\x1b[0m")});if(t==="static")staticPreview()}
+$("#btnMore").onclick=()=>sheet(`<h3>Project</h3><button class="opt" id="o1"><b>New project</b><span>Replaces this project on this device</span></button><button class="opt" id="o2"><b>Publish</b><span>GitHub, Vercel, Codespaces</span></button><button class="opt" id="o3"><b>Download ZIP</b></button><button class="opt" id="o4"><b>About &amp; limits</b></button><button class="cancel">Close</button>`,d=>{
+  d.querySelector(".cancel").onclick=closeSheet;d.querySelector("#o1").onclick=()=>{closeSheet();if(confirm("Replace the current project? Download the ZIP first if you want to keep it."))chooser()};
+  d.querySelector("#o2").onclick=()=>{closeSheet();setView("git")};d.querySelector("#o3").onclick=()=>{closeSheet();zip()};d.querySelector("#o4").onclick=()=>{closeSheet();about()}});
+function about(){sheet(`<h3>How it runs</h3><p><b>On this device:</b> a real Node.js and npm run inside your browser (WebContainers). It works on Chrome and Edge, and needs a phone with enough memory. Heavy installs make a phone warm.</p><p><b>In the cloud (free):</b> Push to GitHub, then Deploy to Vercel to build in Vercel's cloud, or open a full cloud VS Code in GitHub Codespaces (free monthly hours, billed only if you add a card).</p><p>Not supported: Python, Java, Docker, native npm packages, databases that need a server.</p><button class="cancel">Close</button>`,d=>d.querySelector(".cancel").onclick=closeSheet)}
+
+/* ---------- WebContainer runtime ---------- */
+function toTree(files){const root={};Object.entries(files).forEach(([p,c])=>{const parts=p.split("/");let n=root;parts.slice(0,-1).forEach(d=>{n[d]=n[d]||{directory:{}};n=n[d].directory});n[parts[parts.length-1]]={file:{contents:c}}});return root}
+function status(t,c){const s=$("#stRuntime");s.textContent="● "+t;s.style.opacity=c?1:.85}
+function initTerm(){term=new Terminal({fontSize:13,fontFamily:"ui-monospace,Menlo,Consolas,monospace",theme:{background:"#1e1e1e"},convertEol:true,cursorBlink:true,scrollback:3000});fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open($("#term"));setTimeout(()=>fit.fit(),50);addEventListener("resize",()=>fit.fit());term.writeln("\x1b[1mPocketCode terminal\x1b[0m  Press Run to install and start your project.\r\n")}
+async function bootWC(){
+  if(wc)return wc;
+  if(!window.crossOriginIsolated)throw new Error("This browser tab is not cross-origin isolated, so the on-device Node runtime cannot start. Try Chrome or Edge, or use Codespaces.");
+  status("Booting Node...");term.writeln("Booting Node.js in your browser...");
+  const {WebContainer}=await import("https://cdn.jsdelivr.net/npm/@webcontainer/api@1.5.1/+esm");
+  wc=await WebContainer.boot({coep:"credentialless"});
+  await wc.mount(toTree(S.files));
+  wc.on("server-ready",(port,url)=>{serverUrl=url;$("#preview").src=url;$("#prevUrl").textContent=url;status("Running on port "+port,1);toast("Preview ready");if(isMobile()){setView("preview")}else panelTab("preview")});
+  wc.on("error",e=>term.writeln("\x1b[31m"+(e.message||e)+"\x1b[0m"));
+  const proc=await wc.spawn("jsh",{terminal:{cols:term.cols||80,rows:term.rows||24}});
+  proc.output.pipeTo(new WritableStream({write(d){term.write(d)}}));
+  shellInput=proc.input.getWriter();term.onData(d=>shellInput.write(d));
+  term.onResize(({cols,rows})=>proc.resize({cols,rows}));
+  status("Node ready",1);return wc}
+async function run(){
+  if(S.tpl==="static"||!S.files["package.json"]){staticPreview();if(isMobile())setView("preview");else panelTab("preview");return}
+  if(isMobile())setView("terminal");else panelTab("terminal");
+  try{await bootWC();status("Installing...");shellInput.write("npm install && npm run dev\r")}catch(e){banner(e.message);term.writeln("\x1b[31m"+e.message+"\x1b[0m")}}
+$("#btnRun").onclick=run;
+$("#btnReloadPrev").onclick=()=>{const f=$("#preview");if(S.tpl==="static"||!serverUrl)staticPreview();else f.src=f.src};
+$("#btnOpenPrev").onclick=()=>{if(serverUrl)window.open(serverUrl,"_blank")};
+function wcWrite(p,c){if(!wc)return;const dir=p.split("/").slice(0,-1).join("/");(dir?wc.fs.mkdir(dir,{recursive:true}):Promise.resolve()).then(()=>wc.fs.writeFile(p,c)).catch(()=>{})}
+function wcWriteDebounced(p){if(!wc)return;clearTimeout(syncT);syncT=setTimeout(()=>wcWrite(p,S.files[p]),250)}
+function wcRm(p){if(wc)wc.fs.rm(p,{force:true}).catch(()=>{})}
+function wcMove(a,b){if(!wc)return;wcRm(a);wcWrite(b,S.files[b])}
+function banner(t){const b=$("#banner");b.textContent=t;b.hidden=false}
+/* static preview (no Node needed) */
+function staticPreview(){
+  let html=S.files["index.html"]||"<p style='font-family:sans-serif;padding:20px'>Add an index.html</p>";const get=p=>S.files[p.replace(/^\.?\//,"")];
+  html=html.replace(/<link\b[^>]*href=["']([^"']+)["'][^>]*>/gi,(m,h)=>{const c=get(h);return c!=null&&/stylesheet/i.test(m)?`<style>${c}</style>`:m});
+  html=html.replace(/<script\b([^>]*?)src=["']([^"']+)["']([^>]*)><\/script>/gi,(m,a,s,b)=>{const c=get(s);return c==null?m:`<script ${(a+b).trim()}>${c.replace(/<\/script/gi,"<\\/script")}<\/script>`});
+  $("#preview").removeAttribute("src");$("#preview").srcdoc=html;$("#prevUrl").textContent="Static preview (no install needed)";panelTab("preview");status("Static preview",1)}
+
+/* ---------- publish ---------- */
+const src=()=>Object.entries(S.files).filter(([p])=>!p.startsWith("node_modules/")&&!p.startsWith("dist/"));
+async function zip(){const z=new JSZip();src().forEach(([p,c])=>z.file(p,c));const b=await z.generateAsync({type:"blob"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=S.name+".zip";a.click();toast("ZIP downloaded")}
+function paste(id){return async()=>{try{$(id).value=(await navigator.clipboard.readText()).trim()}catch(e){toast("Long-press the box and paste")}}}
+function githubSheet(){
+  sheet(`<h3>Push to GitHub</h3><p><b>One time:</b></p><ol><li>Tap <a target="_blank" rel="noopener" href="https://github.com/settings/tokens/new?scopes=repo&description=PocketCode&default_expires_at=none"><b>Create token</b></a>. Scopes are filled in. Generate it and copy it.</li><li>Come back and tap <b>Paste</b>. It is saved on this device only.</li></ol>
+  <label>GitHub token</label><div class="r2"><input id="gt" type="password" autocomplete="off" placeholder="ghp_..."><button id="gp">Paste</button></div>
+  <label>Repository name</label><input id="gr"><label>Commit message</label><input id="gm" value="Update from PocketCode"><p id="gs"></p><button class="go" id="go">Push</button><button class="cancel">Cancel</button>`,d=>{
+   $("#gt").value=localStorage.getItem("pc.gh")||"";$("#gr").value=localStorage.getItem("pc.ghrepo")||S.name;$("#gp").onclick=paste("#gt");d.querySelector(".cancel").onclick=closeSheet;
+   $("#go").onclick=pushGithub})}
+async function pushGithub(){
+  const tok=$("#gt").value.trim(),repo=$("#gr").value.trim().replace(/[^\w.\-]/g,"-"),msg=$("#gm").value||"Update";const st=$("#gs");const say=(t,c)=>{st.className=c||"";st.textContent=t};
+  if(!tok||!repo)return say("Token and repository name are needed","bad");localStorage.setItem("pc.gh",tok);localStorage.setItem("pc.ghrepo",repo);
+  const H={Authorization:"Bearer "+tok,Accept:"application/vnd.github+json","Content-Type":"application/json"};const api=(p,o)=>fetch("https://api.github.com"+p,Object.assign({headers:H},o));
+  const b64=s=>btoa(unescape(encodeURIComponent(s)));
+  try{
+    say("Checking token...");let r=await api("/user");if(!r.ok)throw new Error("Token not accepted ("+r.status+")");const user=(await r.json()).login;
+    r=await api(`/repos/${user}/${repo}`);
+    if(r.status===404){say("Creating repository...");r=await api("/user/repos",{method:"POST",body:JSON.stringify({name:repo,private:false,description:"Built with PocketCode"})});if(!r.ok)throw new Error("Could not create repo ("+r.status+")")}else if(!r.ok)throw new Error("Repo check failed ("+r.status+")");
+    let ref=await api(`/repos/${user}/${repo}/git/ref/heads/main`);
+    if(!ref.ok){say("Starting repository...");const c=await api(`/repos/${user}/${repo}/contents/README.md`,{method:"PUT",body:JSON.stringify({message:"Initial commit",content:b64("# "+repo+"\n\nBuilt with PocketCode.\n")})});if(!c.ok)throw new Error("Could not initialise repo ("+c.status+")");ref=await api(`/repos/${user}/${repo}/git/ref/heads/main`);if(!ref.ok)throw new Error("Could not find the main branch")}
+    const head=(await ref.json()).object.sha;const hc=await (await api(`/repos/${user}/${repo}/git/commits/${head}`)).json();
+    const files=src();const tree=[];let i=0;
+    for(const [p,c] of files){say(`Uploading ${++i}/${files.length}: ${p}`);const br=await api(`/repos/${user}/${repo}/git/blobs`,{method:"POST",body:JSON.stringify({content:b64(c),encoding:"base64"})});if(!br.ok)throw new Error("Upload failed for "+p+" ("+br.status+")");tree.push({path:p,mode:"100644",type:"blob",sha:(await br.json()).sha})}
+    say("Committing...");const tr=await api(`/repos/${user}/${repo}/git/trees`,{method:"POST",body:JSON.stringify({base_tree:hc.tree.sha,tree})});if(!tr.ok)throw new Error("Tree failed ("+tr.status+")");
+    const cm=await api(`/repos/${user}/${repo}/git/commits`,{method:"POST",body:JSON.stringify({message:msg,tree:(await tr.json()).sha,parents:[head]})});if(!cm.ok)throw new Error("Commit failed ("+cm.status+")");
+    const up=await api(`/repos/${user}/${repo}/git/refs/heads/main`,{method:"PATCH",body:JSON.stringify({sha:(await cm.json()).sha})});if(!up.ok)throw new Error("Could not update main ("+up.status+")");
+    localStorage.setItem("pc.ghuser",user);st.className="ok";
+    st.innerHTML=`Pushed ${files.length} files. <a target="_blank" rel="noopener" href="https://github.com/${user}/${repo}">Open repo</a><br><a target="_blank" rel="noopener" href="https://vercel.com/new/import?s=${encodeURIComponent("https://github.com/"+user+"/"+repo)}">Deploy it on Vercel (no token)</a> · <a target="_blank" rel="noopener" href="https://codespaces.new/${user}/${repo}">Open in Codespaces</a>`;
+  }catch(e){say(e.message,"bad")}}
+function codespace(){const u=localStorage.getItem("pc.ghuser"),r=localStorage.getItem("pc.ghrepo");if(!u||!r){toast("Push to GitHub first");return githubSheet()}window.open(`https://codespaces.new/${u}/${r}`,"_blank")}
+function vercelSheet(){
+  sheet(`<h3>Deploy to Vercel</h3><p>Vercel builds your project in its cloud (npm install and build run there, not on your phone) and gives you a link.</p><p><b>One time:</b> open <a target="_blank" rel="noopener" href="https://vercel.com/account/tokens"><b>Vercel tokens</b></a>, create one, copy it, then tap Paste.</p>
+  <label>Vercel token</label><div class="r2"><input id="vt" type="password" autocomplete="off"><button id="vp">Paste</button></div><label>Project name</label><input id="vn"><p id="vs"></p><button class="go" id="go">Deploy</button><button class="cancel">Cancel</button>`,d=>{
+   $("#vt").value=localStorage.getItem("pc.vc")||"";$("#vn").value=localStorage.getItem("pc.vcname")||S.name;$("#vp").onclick=paste("#vt");d.querySelector(".cancel").onclick=closeSheet;$("#go").onclick=deploy})}
+async function deploy(){
+  const tok=$("#vt").value.trim(),name=$("#vn").value.trim().toLowerCase().replace(/[^a-z0-9\-]/g,"-").slice(0,50);const st=$("#vs");const say=(t,c)=>{st.className=c||"";st.textContent=t};
+  if(!tok||!name)return say("Token and project name are needed","bad");localStorage.setItem("pc.vc",tok);localStorage.setItem("pc.vcname",name);
+  const isVite=!!(S.files["package.json"]&&/"vite"/.test(S.files["package.json"]));
+  try{say("Sending files to Vercel...");
+    const body={name,files:src().map(([file,data])=>({file,data})),target:"production",projectSettings:isVite?{framework:"vite"}:{framework:null,buildCommand:"",outputDirectory:"."}};
+    const r=await fetch("https://api.vercel.com/v13/deployments?skipAutoDetectionConfirmation=1",{method:"POST",headers:{Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
+    if(!r.ok)throw new Error((j.error&&j.error.message)||("Deploy failed ("+r.status+")"));
+    st.className="ok";st.textContent="Building in the cloud...";
+    for(let i=0;i<90;i++){await new Promise(x=>setTimeout(x,2500));const s=await(await fetch("https://api.vercel.com/v13/deployments/"+j.id,{headers:{Authorization:"Bearer "+tok}})).json();
+      if(s.readyState==="READY"){const a=(s.alias&&s.alias[0])||j.url;st.innerHTML=`Live: <a target="_blank" rel="noopener" href="https://${a}">https://${a}</a>`;return}
+      if(s.readyState==="ERROR"||s.readyState==="CANCELED")throw new Error("Vercel build failed. Check the project on vercel.com for the log.");say("Building in the cloud... ("+(s.readyState||"queued").toLowerCase()+")")}
+    throw new Error("Still building. Check vercel.com for the result.")
+  }catch(e){say(e.message,"bad")}}
+$("#gPush").onclick=githubSheet;$("#gDeploy").onclick=vercelSheet;$("#gCodespace").onclick=codespace;$("#gZip").onclick=zip;
+
+/* ---------- boot ---------- */
+if(S)renderTree();
+initTerm();initEditor();setView("editor");
+if(!window.crossOriginIsolated)status("Runtime needs Chrome/Edge (static preview works)",0);
+window.__S=()=>S;
+})();
