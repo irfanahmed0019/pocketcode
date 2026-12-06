@@ -138,7 +138,7 @@ function staticPreview(){
 
 /* ---------- publish ---------- */
 const src=()=>Object.entries(S.files).filter(([p])=>!p.startsWith("node_modules/")&&!p.startsWith("dist/"));
-async function zip(){const z=new JSZip();src().forEach(([p,c])=>z.file(p,c));const b=await z.generateAsync({type:"blob"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=S.name+".zip";a.click();toast("ZIP downloaded")}
+async function zip(){const z=new JSZip();src().forEach(([p,c])=>z.file(p,c));const b=await z.generateAsync({type:"blob"});if(window.AndroidApp){const r=new FileReader();r.onload=()=>{window.AndroidApp.saveFile(S.name+".zip",String(r.result).split(",")[1]);toast("Saved to Downloads")};r.readAsDataURL(b);return}const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=S.name+".zip";a.click();toast("ZIP downloaded")}
 function paste(id){return async()=>{try{$(id).value=(await navigator.clipboard.readText()).trim()}catch(e){toast("Long-press the box and paste")}}}
 function githubSheet(){
   sheet(`<h3>Push to GitHub</h3><p><b>One time:</b></p><ol><li>Tap <a target="_blank" rel="noopener" href="https://github.com/settings/tokens/new?scopes=repo&description=PocketCode&default_expires_at=none"><b>Create token</b></a>. Scopes are filled in. Generate it and copy it.</li><li>Come back and tap <b>Paste</b>. It is saved on this device only.</li></ol>
