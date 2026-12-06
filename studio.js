@@ -7,7 +7,8 @@ let saveT;function saveSoon(){clearTimeout(saveT);saveT=setTimeout(save,400)}add
 let editor, models={}, collapsed={}, wc=null, shellInput=null, term=null, fit=null, wcState="off", serverUrl=null, tm, syncT;
 
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.files?s:null}catch(e){return null}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Storage full")}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Storage full");return}remember()}
+function remember(){if(!Object.keys(S.files).length)return;try{const j=JSON.stringify(S);if(j.length>1500000)return;localStorage.setItem("pc.ws."+S.name,j);let r=JSON.parse(localStorage.getItem("pc.recent")||"[]");if(r[0]!==S.name){r=[S.name].concat(r.filter(x=>x!==S.name)).slice(0,5);localStorage.setItem("pc.recent",JSON.stringify(r))}}catch(e){}}
 function toast(m){const t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(tm);tm=setTimeout(()=>t.hidden=true,2600)}
 const lang=p=>({js:"javascript",jsx:"javascript",mjs:"javascript",ts:"typescript",tsx:"typescript",json:"json",html:"html",vue:"html",css:"css",scss:"scss",md:"markdown",svg:"xml"}[p.split(".").pop().toLowerCase()]||"plaintext");
 
@@ -32,6 +33,7 @@ $("#btnExplorer").onclick=()=>setView("files");
 function tree(){const root={d:{},f:[]};Object.keys(S.files).sort().forEach(p=>{const parts=p.split("/");let n=root;parts.slice(0,-1).forEach(d=>{n.d[d]=n.d[d]||{d:{},f:[],path:(n.path?n.path+"/":"")+d};n=n.d[d]});n.f.push(p)});return root}
 function renderTree(){
   const box=$("#tree");box.innerHTML="";
+  if(!Object.keys(S.files).length){box.innerHTML=`<div class="nofolder"><div class="nfh">NO FOLDER OPENED</div><p>You have not yet opened a folder.</p><button data-n="folder">Open Folder</button><button data-n="recent">Open Recent</button><p>You can open a repository from GitHub without cloning.</p><button data-n="repo">Open Remote Repository</button><button data-n="files">Open File</button><button data-n="new">New File</button></div>`;const A=startActions();box.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>A[b.dataset.n]());$("#projName").textContent="Workspace";return}
   (function walk(n,depth){
     Object.keys(n.d).sort().forEach(k=>{const d=n.d[k];const r=row(depth,(collapsed[d.path]?"▸":"▾"),k,false,()=>{collapsed[d.path]=!collapsed[d.path];renderTree()},d.path,true);box.appendChild(r);if(!collapsed[d.path])walk(d,depth+1)});
     n.f.forEach(p=>box.appendChild(row(depth,"",p.split("/").pop(),p===S.active,()=>{openFile(p);if(isMobile())setView("editor")},p,false)));
@@ -106,15 +108,28 @@ function closeSheet(){$("#sheet").hidden=true}
 /* ---------- open / new (VS Code style) ---------- */
 const SKIP=/^(node_modules|\.git|dist|build|\.next|\.cache|\.vercel)(\/|$)/;
 const BIN=/\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|mp[34]|woff2?|ttf|otf|eot|apk|so|exe|bin|wasm|jar)$/i;
+function recents(){try{return JSON.parse(localStorage.getItem("pc.recent")||"[]").filter(n=>localStorage.getItem("pc.ws."+n))}catch(e){return[]}}
+function openRecent(name){try{const w=JSON.parse(localStorage.getItem("pc.ws."+name));Object.values(models).forEach(m=>m.dispose());models={};S=w;save();renderTree();openFile(S.active&&S.files[S.active]!=null?S.active:Object.keys(S.files).sort()[0]);if(wc)wc.mount(toTree(S.files)).catch(()=>{});if(isMobile())setView("editor")}catch(e){toast("Could not open that workspace")}}
+function recentSheet(){const r=recents();if(!r.length)return toast("No recent folders yet");sheet("<h3>Open Recent</h3>"+r.map((n,i)=>`<button class="opt" data-r="${i}"><b>${n.replace(/[<>&]/g,"")}</b><span>Saved on this device</span></button>`).join("")+'<button class="cancel">Cancel</button>',d=>{d.querySelector(".cancel").onclick=closeSheet;d.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{closeSheet();openRecent(r[b.dataset.r])})})}
+async function openRepo(){
+  const v=(prompt("GitHub repository (owner/name)")||"").trim().replace(/^https?:\/\/github\.com\//,"").replace(/\.git$/,"").replace(/\/$/,"");
+  if(!/^[\w.-]+\/[\w.-]+$/.test(v))return v&&toast("Use the form owner/name");
+  toast("Downloading "+v+"...");
+  try{const H={Accept:"application/vnd.github+json"};const t=localStorage.getItem("pc.gh");if(t)H.Authorization="Bearer "+t;
+    const r=await fetch("https://api.github.com/repos/"+v+"/zipball",{headers:H});if(!r.ok)throw new Error(r.status===404?"Repository not found (private repos need your GitHub token from Publish)":"GitHub error "+r.status);
+    const z=await JSZip.loadAsync(await r.arrayBuffer());const out=[];const names=Object.keys(z.files).filter(n=>!z.files[n].dir);const top=names[0].split("/")[0]+"/";
+    for(const n of names){out.push({path:n.slice(top.length),file:await z.files[n].async("blob")})}
+    await load_(out,v.split("/")[1],true);
+    if(t){localStorage.setItem("pc.ghrepo",v.split("/")[1])}
+  }catch(e){toast(e.message||"Could not download that repository")}}
+function startActions(){return {folder:openFolder,files:openFiles,new:()=>$("#btnNewFile").click(),zip:openZip,repo:openRepo,recent:recentSheet}}
 function showWelcome(){
-  const w=$("#welcome");
-  w.innerHTML=`<div class="wl"><h2>PocketCode</h2><p>Open your code from the phone, or start a new file.</p>
-  <button data-w="folder"><b>Open Folder</b><span>Pick a project folder</span></button>
-  <button data-w="files"><b>Open File</b><span>Pick one or more files</span></button>
-  <button data-w="new"><b>New File</b><span>Start from an empty file</span></button>
-  <button data-w="zip"><b>Open ZIP</b><span>Open a zipped project</span></button>
+  const w=$("#welcome");const r=recents();
+  w.innerHTML=`<div class="wl vs"><h2>PocketCode</h2><h3>Start</h3>
+  <a data-w="new">New File...</a><a data-w="files">Open File...</a><a data-w="folder">Open Folder...</a><a data-w="repo">Open Repository...</a><a data-w="zip">Open ZIP...</a>
+  <h3>Recent</h3>${r.length?r.map((n,i)=>`<a data-rc="${i}">${n.replace(/[<>&]/g,"")}</a>`).join(""):'<p class="muted">You have no recent folders, <a data-w="folder">open a folder</a> to start.</p>'}
   <p class="muted">Run your code in the Terminal tab. Publish sends it to GitHub and Vercel.</p></div>`;
-  w.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>({folder:openFolder,files:openFiles,new:()=>$("#btnNewFile").click(),zip:openZip})[b.dataset.w]());
+  const A=startActions();w.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>A[b.dataset.w]());w.querySelectorAll("[data-rc]").forEach(b=>b.onclick=()=>openRecent(r[b.dataset.rc]));
 }
 function pickInput(id,attrs,onfiles){
   let i=document.getElementById(id);
