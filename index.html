@@ -3,74 +3,85 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="theme-color" content="#0f1420">
-<title>PocketCode · Web IDE for your phone</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
-<link rel="stylesheet" href="app.css">
+<meta name="theme-color" content="#181818">
+<title>PocketCode Studio</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
+<link rel="stylesheet" data-name="vs/editor/editor.main" href="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/editor/editor.main.css">
+<link rel="stylesheet" href="studio.css">
 </head>
-<body>
-<header class="top">
-  <button class="ic" id="btnFiles" aria-label="Files">☰</button>
-  <div class="brand"><b>Pocket</b>Code <span id="projName" class="pname"></span></div>
-  <div class="spacer"></div>
-  <button class="btn run" id="btnRun">▶ Run</button>
-  <button class="ic" id="btnMenu" aria-label="Menu">⋮</button>
+<body data-view="editor">
+<header id="titlebar">
+  <button class="tb ic" id="btnExplorer" title="Explorer" aria-label="Explorer"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+  <div class="logo"><span class="mark">&lt;/&gt;</span><b>PocketCode</b><em id="projName"></em></div>
+  <div class="grow"></div>
+  <button class="tb" id="btnPalette" title="Command palette"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="hide-m">Commands</span></button>
+  <button class="tb primary" id="btnRun"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z" fill="currentColor"/></svg><span>Run</span></button>
+  <button class="tb ic" id="btnMore" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
 </header>
-<nav class="tabs" id="mobTabs">
-  <button data-view="code" class="on">Code</button>
-  <button data-view="preview">Preview</button>
-</nav>
-<main id="main" data-view="code">
-  <aside id="files">
-    <div class="fhead"><span>FILES</span><button class="mini" id="btnNewFile">+ New</button></div>
-    <ul id="fileList"></ul>
-    <div class="fhelp">Tap a file to open it. Use ⋯ to rename or delete.</div>
+
+<div id="banner" hidden></div>
+
+<div id="workbench">
+  <nav id="activity">
+    <button data-v="files" class="on" title="Explorer"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+    <button data-v="editor" title="Editor"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></button>
+    <button data-v="terminal" title="Terminal"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg></button>
+    <button data-v="preview" title="Preview"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></button>
+    <button data-v="git" title="Publish"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 8v8M18 11c0 4-6 3-12 5"/></svg></button>
+  </nav>
+
+  <aside id="sidebar">
+    <div class="side-h"><span id="sideTitle">EXPLORER</span><div><button class="mini" id="btnNewFile" title="New file">＋ File</button><button class="mini" id="btnNewFolder" title="New folder">＋ Folder</button></div></div>
+    <div id="tree" role="tree"></div>
+    <div id="gitPane" hidden>
+      <p class="muted">Send your project to GitHub, then build it in the cloud on Vercel or open it in a full cloud VS Code (GitHub Codespaces).</p>
+      <button class="blk" id="gPush">Push to GitHub</button>
+      <button class="blk" id="gDeploy">Deploy to Vercel (cloud build)</button>
+      <button class="blk" id="gCodespace">Open in Codespaces</button>
+      <button class="blk ghost" id="gZip">Download ZIP</button>
+    </div>
   </aside>
-  <section id="editorWrap">
-    <div class="fbar" id="openTabs"></div>
-    <textarea id="editor"></textarea>
-    <div class="keys" id="keyRow">
-      <button data-i="	">Tab</button><button data-i="&lt;">&lt;</button><button data-i="&gt;">&gt;</button>
-      <button data-i="/">/</button><button data-i="{">{</button><button data-i="}">}</button>
-      <button data-i="(">(</button><button data-i=")">)</button><button data-i=";">;</button>
-      <button data-i='"'>"</button><button data-i="=">=</button><button data-act="undo">↶</button><button data-act="redo">↷</button>
+
+  <main id="center">
+    <div id="tabs"></div>
+    <div id="crumbs"></div>
+    <div id="editorBox"><div id="monaco"></div><div id="welcome" hidden></div></div>
+    <div id="keyRow">
+      <button data-i="  ">Tab</button><button data-i="{}" data-b="1">{ }</button><button data-i="()" data-b="1">( )</button><button data-i="[]" data-b="1">[ ]</button><button data-i="<>" data-b="1">&lt; &gt;</button>
+      <button data-i="/">/</button><button data-i=";">;</button><button data-i="=">=</button><button data-i="&quot;">"</button><button data-i="'">'</button><button data-i="`">`</button><button data-i="!">!</button><button data-act="undo">↶</button><button data-act="redo">↷</button>
     </div>
-  </section>
-  <section id="previewWrap">
-    <div class="pbar"><span>Live preview</span><div class="spacer"></div>
-      <label class="auto"><input type="checkbox" id="autoRun" checked> auto</label>
-      <button class="mini" id="btnReload">↻</button>
-      <button class="mini" id="btnConsole">Console <i id="errCount"></i></button>
+  </main>
+
+  <section id="panel">
+    <div id="panelTabs">
+      <button data-p="terminal" class="on">TERMINAL</button><button data-p="preview">PREVIEW</button>
+      <div class="grow"></div><button class="mini" id="btnReloadPrev" title="Reload preview">↻</button><button class="mini" id="btnOpenPrev" title="Open in new tab">↗</button>
     </div>
-    <iframe id="preview" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe>
-    <pre id="console" hidden></pre>
+    <div id="termBox"><div id="term"></div></div>
+    <div id="prevBox" hidden><div id="prevUrl"></div><iframe id="preview" allow="cross-origin-isolated"></iframe></div>
   </section>
-</main>
-<div id="menu" class="sheet" hidden>
-  <div class="card">
-    <h3>Project</h3>
-    <button data-m="new">New project from template</button>
-    <button data-m="zip">Download as ZIP</button>
-    <button data-m="github">Push to GitHub</button>
-    <button data-m="vercel">Deploy to Vercel</button>
-    <button data-m="help">How it works</button>
-    <button data-m="close" class="ghost">Close</button>
-  </div>
 </div>
-<div id="dlg" class="sheet" hidden><div class="card" id="dlgBody"></div></div>
+
+<footer id="status">
+  <span id="stRuntime">● Runtime off</span><span class="grow"></span><span id="stPos">Ln 1, Col 1</span><span id="stLang">Plain</span>
+</footer>
+
+<nav id="bottomnav">
+  <button data-v="files"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Files</button>
+  <button data-v="editor" class="on"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>Code</button>
+  <button data-v="terminal"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>Terminal</button>
+  <button data-v="preview"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Preview</button>
+  <button data-v="git"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 8v8M18 11c0 4-6 3-12 5"/></svg>Publish</button>
+</nav>
+
+<div id="sheet" class="sheet" hidden><div class="card" id="sheetBody"></div></div>
 <div id="toast" hidden></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closetag.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="templates.js"></script>
-<script src="app.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+<script src="projects.js"></script>
+<script src="studio.js"></script>
 </body>
 </html>
