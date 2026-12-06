@@ -138,3 +138,5 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .wl button{display:block;width:100%;text-align:left;background:#2d2d30;border:1px solid #3c3c3c;border-radius:12px;padding:14px 16px;margin-top:10px}
 .wl button b{display:block;color:#fff;font-size:16px}.wl button span{color:var(--mut);font-size:12px}
 .wl button:first-of-type{background:var(--acc);border-color:var(--acc)}.wl button:first-of-type span{color:#dbeaff}
+
+#pubCard{margin:8px 0;padding:10px;border:1px solid #3a3a3a;border-radius:8px;background:#252526}.pubh{font-weight:600;color:#4ec9b0;margin-bottom:6px}.pubr{font-size:13px;margin:4px 0;word-break:break-all}
