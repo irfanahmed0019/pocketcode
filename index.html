@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#181818">
 <title>PocketCode Studio</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PocketCode">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
 <link rel="stylesheet" data-name="vs/editor/editor.main" href="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/editor/editor.main.css">
 <link rel="stylesheet" href="studio.css">
@@ -35,7 +42,8 @@
     <div id="tree" role="tree"></div>
     <div id="gitPane" hidden>
       <p class="muted">Send your project to GitHub, then build it in the cloud on Vercel or open it in a full cloud VS Code (GitHub Codespaces).</p>
-      <button class="blk" id="gPush">Push to GitHub</button>
+      <button class="blk" id="gAll">Publish: GitHub + Vercel in one tap</button>
+      <button class="blk" id="gPush">Push to GitHub only</button>
       <button class="blk" id="gDeploy">Deploy to Vercel (cloud build)</button>
       <button class="blk" id="gCodespace">Open in Codespaces</button>
       <button class="blk ghost" id="gZip">Download ZIP</button>
