@@ -131,3 +131,10 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 #tmxCard .r2{display:flex;gap:8px;margin-bottom:8px}#tmxCard .r2 input{flex:1;padding:12px;border-radius:8px;border:1px solid #3c3c3c;background:#1e1e1e;color:#fff;font-size:16px;letter-spacing:.1em}
 #tmxBar .mini{white-space:nowrap}
 @media(max-width:430px){#titlebar .logo b{display:none}}
+#welcome{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:2;overflow:auto}
+#welcome[hidden]{display:none}
+.wl{width:min(420px,92%);padding:20px 0}
+.wl h2{margin:0 0 4px;color:#fff;font-size:22px}.wl p{color:var(--mut)}
+.wl button{display:block;width:100%;text-align:left;background:#2d2d30;border:1px solid #3c3c3c;border-radius:12px;padding:14px 16px;margin-top:10px}
+.wl button b{display:block;color:#fff;font-size:16px}.wl button span{color:var(--mut);font-size:12px}
+.wl button:first-of-type{background:var(--acc);border-color:var(--acc)}.wl button:first-of-type span{color:#dbeaff}
