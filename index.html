@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#0f1420">
+<title>PocketCode · Web IDE for your phone</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <button class="ic" id="btnFiles" aria-label="Files">☰</button>
+  <div class="brand"><b>Pocket</b>Code <span id="projName" class="pname"></span></div>
+  <div class="spacer"></div>
+  <button class="btn run" id="btnRun">▶ Run</button>
+  <button class="ic" id="btnMenu" aria-label="Menu">⋮</button>
+</header>
+<nav class="tabs" id="mobTabs">
+  <button data-view="code" class="on">Code</button>
+  <button data-view="preview">Preview</button>
+</nav>
+<main id="main" data-view="code">
+  <aside id="files">
+    <div class="fhead"><span>FILES</span><button class="mini" id="btnNewFile">+ New</button></div>
+    <ul id="fileList"></ul>
+    <div class="fhelp">Tap a file to open it. Use ⋯ to rename or delete.</div>
+  </aside>
+  <section id="editorWrap">
+    <div class="fbar" id="openTabs"></div>
+    <textarea id="editor"></textarea>
+    <div class="keys" id="keyRow">
+      <button data-i="	">Tab</button><button data-i="&lt;">&lt;</button><button data-i="&gt;">&gt;</button>
+      <button data-i="/">/</button><button data-i="{">{</button><button data-i="}">}</button>
+      <button data-i="(">(</button><button data-i=")">)</button><button data-i=";">;</button>
+      <button data-i='"'>"</button><button data-i="=">=</button><button data-act="undo">↶</button><button data-act="redo">↷</button>
+    </div>
+  </section>
+  <section id="previewWrap">
+    <div class="pbar"><span>Live preview</span><div class="spacer"></div>
+      <label class="auto"><input type="checkbox" id="autoRun" checked> auto</label>
+      <button class="mini" id="btnReload">↻</button>
+      <button class="mini" id="btnConsole">Console <i id="errCount"></i></button>
+    </div>
+    <iframe id="preview" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe>
+    <pre id="console" hidden></pre>
+  </section>
+</main>
+<div id="menu" class="sheet" hidden>
+  <div class="card">
+    <h3>Project</h3>
+    <button data-m="new">New project from template</button>
+    <button data-m="zip">Download as ZIP</button>
+    <button data-m="github">Push to GitHub</button>
+    <button data-m="vercel">Deploy to Vercel</button>
+    <button data-m="help">How it works</button>
+    <button data-m="close" class="ghost">Close</button>
+  </div>
+</div>
+<div id="dlg" class="sheet" hidden><div class="card" id="dlgBody"></div></div>
+<div id="toast" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/markdown/markdown.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closetag.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="templates.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
