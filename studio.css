@@ -93,3 +93,41 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 @media(min-width:900px){#btnExplorer{display:none}#bottomnav{display:none}#keyRow{display:none!important}
   body[data-view=git] #tree,body[data-view=files] #gitPane{display:none}}
 [hidden]{display:none!important}
+#aiPanel{position:fixed;inset:0;z-index:25;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#aiPanel[hidden]{display:none}
+.ai-h{display:flex;align-items:center;gap:6px;padding:8px;border-bottom:1px solid var(--line);background:var(--bar)}
+.ai-h b{color:#fff;margin-right:6px}.ai-h .muted{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:30vw}
+#aiLog{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.ai-m{padding:10px 12px;border-radius:12px;max-width:94%;word-wrap:break-word;overflow-wrap:anywhere;font-size:14px}
+.ai-m.user{align-self:flex-end;background:var(--sel);color:#fff}.ai-m.assistant{align-self:flex-start;background:#2d2d30}
+.ai-m pre{background:#1a1a1a;border-radius:8px;padding:10px;overflow:auto;margin:8px 0 4px;font:12px/1.4 ui-monospace,monospace}
+.ai-act{display:flex;gap:6px;flex-wrap:wrap}.ai-act button{background:#3c3c3c;border-radius:6px;padding:6px 10px;font-size:12px}
+.ai-empty{margin:auto;text-align:center;padding:24px}
+.ai-f{border-top:1px solid var(--line);padding:8px;padding-bottom:calc(8px + env(safe-area-inset-bottom));background:var(--bar)}
+.ai-ctx{font-size:12px;color:var(--mut);display:block;margin-bottom:6px}
+.ai-in{display:flex;gap:8px}.ai-in textarea{flex:1;resize:none;background:#1e1e1e;color:#fff;border:1px solid #3c3c3c;border-radius:10px;padding:10px;font:inherit;font-size:15px}
+.ai-in button{background:var(--acc);color:#fff;border-radius:10px;padding:0 18px;font-weight:600}
+#sheet{z-index:40}
+.card select,.card code{font-size:13px}.card code{background:#1a1a1a;padding:1px 5px;border-radius:4px}
+@media(max-width:600px){.hide-m{display:none}.ai-h .muted{display:none}}
+#titlebar .tb{white-space:nowrap}
+@media(max-width:600px){#titlebar .logo em{display:none}#titlebar .tb:not(.ic):not(.primary){padding:0 8px}}
+#term{inset:44px 0 0 8px}
+#tmxBar{position:absolute;top:0;left:0;right:0;height:40px;display:flex;align-items:center;gap:6px;padding:0 8px;background:var(--bar);border-bottom:1px solid var(--line);z-index:3}
+#tmxBar .seg{display:flex;background:#2d2d30;border-radius:8px;padding:2px}
+#tmxBar .seg button{padding:5px 12px;border-radius:6px;font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
+#tmxBar .seg button.on{background:#444;color:#fff}
+#tmxDot,.stat i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#777}
+#tmxDot.on,.stat i.on{background:#4ec9b0}#tmxDot.connecting,.stat i.connecting{background:#e2c08d}#tmxDot.off{background:#f48771}
+#tmxTerm{position:absolute;inset:44px 0 0 8px}
+#tmxTerm[hidden],#tmxCard[hidden],#term[hidden]{display:none}
+#tmxCard{position:absolute;inset:40px 0 0 0;background:var(--bg);z-index:2;padding:20px;overflow:auto}
+#tmxCard h3{margin:0 0 6px;color:#fff;font-size:18px}#tmxCard p,#tmxCard ol{color:var(--mut)}#tmxCard ol{padding-left:20px}#tmxCard a{color:var(--acc2)}
+#tmxCard .stat{display:flex;align-items:center;gap:8px;color:#fff;font-size:16px;font-weight:600;margin-top:24px}
+#tmxCard .big{display:block;width:100%;margin-top:14px;padding:16px;border-radius:12px;background:var(--acc);color:#fff;font-size:17px;font-weight:600}
+#tmxCard .big.sec{background:#2d2d30;border:1px solid #3c3c3c;font-size:15px;font-weight:500}
+#tmxCard .lnk{display:block;margin-top:14px;color:var(--mut);font-size:12px;text-decoration:underline}
+#tmxCard .cmd{display:flex;gap:6px;align-items:stretch}#tmxCard .cmd code{flex:1;background:#1a1a1a;border-radius:8px;padding:10px;font-size:12px;word-break:break-all;color:#ddd}#tmxCard .cmd button,#tmxCard .r2 button{background:var(--acc);color:#fff;border-radius:8px;padding:0 14px}
+#tmxCard .r2{display:flex;gap:8px;margin-bottom:8px}#tmxCard .r2 input{flex:1;padding:12px;border-radius:8px;border:1px solid #3c3c3c;background:#1e1e1e;color:#fff;font-size:16px;letter-spacing:.1em}
+#tmxBar .mini{white-space:nowrap}
+@media(max-width:430px){#titlebar .logo b{display:none}}
