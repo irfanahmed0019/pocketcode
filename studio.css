@@ -141,3 +141,10 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 
 #pubCard{margin:8px 0;padding:10px;border:1px solid #3a3a3a;border-radius:8px;background:#252526}.pubh{font-weight:600;color:#4ec9b0;margin-bottom:6px}.pubr{font-size:13px;margin:4px 0;word-break:break-all}
 #pubCard a{color:#4fc1ff}
+
+#welcome .vs{text-align:left;width:100%;max-width:360px;align-self:flex-start;margin-top:30px}
+#welcome .vs h3{color:#fff;font-weight:500;font-size:20px;margin:22px 0 8px}
+#welcome .vs a{display:block;color:#3794ff;padding:8px 0;font-size:16px;cursor:pointer;text-decoration:none}
+.nofolder{padding:10px 12px;color:var(--mut);font-size:14px}.nofolder .nfh{font-size:12px;letter-spacing:.5px;margin-bottom:8px;color:#ccc}
+.nofolder button{display:block;width:100%;background:#0e639c;color:#fff;border:0;border-radius:4px;padding:10px;margin:8px 0;font-size:14px}
+#welcome .vs p a{display:inline;padding:0}
