@@ -93,25 +93,36 @@ function setupKeys(){
     if(b.id==="tmxCtrl"){ctrlOn=!ctrlOn;b.classList.toggle("on",ctrlOn);return}
     const k=b.dataset.k;if(k!=null)sendRaw(k);if(coarse&&hin)hin.focus()});
   if(!coarse)return;
-  // phones: a hidden password-type field. Gboard does not compose or autocorrect in it, so characters arrive committed.
-  T.insertAdjacentHTML("beforeend",`<input id="tmxHin" type="password" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="terminal input">`);
-  const hin=$("#tmxHin");
-  const out=t=>{if(!t)return;if(ctrlOn){ctrlOn=false;cb.classList.remove("on");const c=t.toLowerCase();if(c.length===1&&c>="a"&&c<="z"){sendRaw(String.fromCharCode(c.charCodeAt(0)-96));return}if(c==="[")return sendRaw("\x1b")}sendRaw(t.replace(/\n/g,"\r"))};
+  // phones: a hidden plain text field. We diff its value after every input event, so composing text, corrections and
+  // committed words all reach Termux as backspaces + new characters, even when Gboard rewrites the word.
+  T.insertAdjacentHTML("beforeend",`<input id="tmxHin" type="text" name="pcterm-cmd" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" inputmode="text" enterkeyhint="send" data-lpignore="true" data-1p-ignore="true" aria-label="terminal input">`);
+  const hin=$("#tmxHin"),SEN="        ";let prevU="",comp=false;
+  const reset=()=>{hin.value=SEN;prevU="";try{hin.setSelectionRange(SEN.length,SEN.length)}catch(e){}};
+  reset();
+  const emit=t=>{if(!t)return;if(ctrlOn){ctrlOn=false;cb.classList.remove("on");const c=t.slice(-1).toLowerCase();if(c>="a"&&c<="z"){sendRaw(String.fromCharCode(c.charCodeAt(0)-96));return}if(c==="[")return sendRaw("\x1b")}sendRaw(t.replace(/\r?\n/g,"\r"))};
+  const sync=()=>{
+    const v=hin.value;let u;
+    if(v.startsWith(SEN))u=v.slice(SEN.length);
+    else if(prevU===""&&v.length<SEN.length&&v.trim()===""){sendRaw("\x7f");reset();return}
+    else u=v.replace(/^ +/,"");
+    let p=0;const m=Math.min(prevU.length,u.length);while(p<m&&prevU[p]===u[p])p++;
+    const del=prevU.length-p,add=u.slice(p);
+    if(del)sendRaw("\x7f".repeat(del));
+    if(add)emit(add);
+    prevU=u;
+    if(!comp&&(u.length>40||/\s$/.test(u)))reset();
+  };
   T.addEventListener("click",()=>hin.focus());
   hin.addEventListener("keydown",e=>{
-    const m={Enter:"\r",Backspace:"\x7f",Tab:"\t",Escape:"\x1b",ArrowUp:"\x1b[A",ArrowDown:"\x1b[B",ArrowLeft:"\x1b[D",ArrowRight:"\x1b[C"}[e.key];
-    if(m){e.preventDefault();sendRaw(m)}
+    const m={Enter:"\r",Tab:"\t",Escape:"\x1b",ArrowUp:"\x1b[A",ArrowDown:"\x1b[B",ArrowLeft:"\x1b[D",ArrowRight:"\x1b[C"}[e.key];
+    if(m){e.preventDefault();sendRaw(m);reset();return}
+    if(e.key==="Backspace"&&!comp&&prevU===""){e.preventDefault();sendRaw("\x7f")}
   });
-  hin.addEventListener("beforeinput",e=>{
-    if(e.inputType==="insertText"&&e.data){e.preventDefault();out(e.data)}
-    else if(e.inputType==="insertLineBreak"||e.inputType==="insertParagraph"){e.preventDefault();sendRaw("\r")}
-    else if(e.inputType==="deleteContentBackward"){e.preventDefault();sendRaw("\x7f")}
-    else if(e.inputType==="insertFromPaste"&&e.data){e.preventDefault();out(e.data)}
-  });
-  let comp=false;
+  hin.addEventListener("beforeinput",e=>{if(e.inputType==="insertLineBreak"||e.inputType==="insertParagraph"){e.preventDefault();sendRaw("\r");reset()}});
   hin.addEventListener("compositionstart",()=>{comp=true});
-  hin.addEventListener("compositionend",e=>{comp=false;const v=e.data||hin.value;hin.value="";out(v)});
-  hin.addEventListener("input",e=>{if(comp||e.isComposing)return;const v=hin.value;hin.value="";out(v)});
+  hin.addEventListener("compositionend",()=>{comp=false;sync()});
+  hin.addEventListener("input",sync);
+  hin.addEventListener("focus",()=>{if(!comp&&hin.value!==SEN+prevU)reset()});
   window.__tmxFocus=()=>hin.focus();
 }
 function attach(){
