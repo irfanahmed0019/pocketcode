@@ -148,3 +148,10 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .nofolder{padding:10px 12px;color:var(--mut);font-size:14px}.nofolder .nfh{font-size:12px;letter-spacing:.5px;margin-bottom:8px;color:#ccc}
 .nofolder button{display:block;width:100%;background:#0e639c;color:#fff;border:0;border-radius:4px;padding:10px;margin:8px 0;font-size:14px}
 #welcome .vs p a{display:inline;padding:0}
+
+.row{position:relative;gap:4px}
+.row .chev{width:16px;height:16px;flex:none;color:#c5c5c5;transition:transform .12s}.row .chev.open{transform:rotate(90deg)}.row .chev.sp{display:inline-block}
+.row .ico{width:20px;display:flex;align-items:center;justify-content:center}
+.row .fi{width:18px;height:18px}
+.row .fb{font-size:8px;font-weight:700;min-width:18px;height:14px;line-height:14px;border-radius:3px;text-align:center;padding:0 2px;letter-spacing:-.3px}
+.row .ig{position:absolute;top:0;bottom:0;width:1px;background:#3a3a3a}
