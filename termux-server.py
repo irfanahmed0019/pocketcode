@@ -6,6 +6,7 @@ DIR = os.path.join(HOME, ".pocketcode")
 PORT = int(os.environ.get("POCKETCODE_PORT", "8765"))
 ORIGINS = {"https://pocketcode.vercel.app"} | set(filter(None, os.environ.get("POCKETCODE_ORIGINS", "").split(",")))
 TOKEN = open(os.path.join(DIR, "token")).read().strip()
+SKIP = {"node_modules", ".git", "__pycache__", ".cache", ".next", "dist", "build", ".vercel"}
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 def read_exact(c, n):
@@ -63,6 +64,7 @@ def handle(c):
             os.execvpe(sh, [sh, "-l"], env)
         lock = threading.Lock()
         alive = [True]
+        send_frame(c, 1, b'{"t":"hello","v":2}', lock)
         def pump():
             try:
                 while alive[0]:
@@ -92,6 +94,26 @@ def handle(c):
                             if p.startswith(work + os.sep):
                                 os.makedirs(os.path.dirname(p), exist_ok=True)
                                 open(p, "wb").write(base64.b64decode(m["b64"]))
+                                send_frame(c, 1, json.dumps({"t": "w", "p": m["path"], "m": int(os.stat(p).st_mtime * 1000)}).encode(), lock)
+                            continue
+                        if m and m.get("t") == "list":
+                            base = os.path.normpath(os.path.join(work, m.get("dir", "")))
+                            out = []
+                            if base == work or base.startswith(work + os.sep):
+                                for root, dirs, files in os.walk(base):
+                                    dirs[:] = [x for x in dirs if x not in SKIP]
+                                    for f in files:
+                                        fp = os.path.join(root, f)
+                                        try: st = os.stat(fp)
+                                        except OSError: continue
+                                        if st.st_size > 300000 or len(out) >= 1500: continue
+                                        out.append([os.path.relpath(fp, base), int(st.st_mtime * 1000), st.st_size])
+                            send_frame(c, 1, json.dumps({"t": "files", "dir": m.get("dir", ""), "files": out}).encode(), lock)
+                            continue
+                        if m and m.get("t") == "read":
+                            p = os.path.normpath(os.path.join(work, m["path"]))
+                            if p.startswith(work + os.sep) and os.path.isfile(p) and os.path.getsize(p) <= 300000:
+                                send_frame(c, 1, json.dumps({"t": "file", "path": m["path"], "b64": base64.b64encode(open(p, "rb").read()).decode(), "m": int(os.stat(p).st_mtime * 1000)}).encode(), lock)
                             continue
                     os.write(fd, d)
         except Exception: pass
