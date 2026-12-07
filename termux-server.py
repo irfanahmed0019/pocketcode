@@ -59,6 +59,9 @@ def handle(c):
         pid, fd = pty.fork()
         if pid == 0:
             os.chdir(work)
+            for _s in (signal.SIGINT, signal.SIGQUIT, signal.SIGTSTP, signal.SIGTTIN, signal.SIGTTOU, signal.SIGHUP, signal.SIGPIPE):
+                try: signal.signal(_s, signal.SIG_DFL)
+                except Exception: pass
             env = dict(os.environ, TERM="xterm-256color", COLORTERM="truecolor")
             sh = os.environ.get("SHELL") or "/data/data/com.termux/files/usr/bin/bash"
             os.execvpe(sh, [sh, "-l"], env)
