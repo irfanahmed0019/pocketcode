@@ -41,11 +41,18 @@ function renderTree(){
   $("#projName").textContent=S.name;
 }
 function row(depth,ico,name,on,click,path,isDir){
-  const r=document.createElement("div");r.className="row"+(on?" on":"");r.style.paddingLeft=(8+depth*14)+"px";r.setAttribute("role","treeitem");
-  r.innerHTML=`<span class="ico"></span><span class="nm"></span><button class="dots" aria-label="Options">⋯</button>`;
-  r.children[0].textContent=ico||fileIcon(name);r.children[1].textContent=name;r.onclick=e=>{if(e.target.classList.contains("dots"))return;click()};
-  r.children[2].onclick=e=>{e.stopPropagation();itemMenu(path,isDir)};return r}
-function fileIcon(n){const e=n.split(".").pop();return({js:"JS",jsx:"⚛",ts:"TS",tsx:"⚛",json:"{}",html:"◇",css:"#",vue:"V",md:"M"}[e])||"·"}
+  const open=ico==="▾";
+  const r=document.createElement("div");r.className="row"+(on?" on":"");r.style.paddingLeft=(6+depth*16)+"px";r.setAttribute("role","treeitem");if(isDir)r.setAttribute("aria-expanded",open);
+  const chev=isDir?`<svg class="chev${open?" open":""}" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`:'<span class="chev sp"></span>';
+  const icon=isDir?`<svg class="fi" viewBox="0 0 16 16"><path d="${open?"M1.5 4.5h4l1 1.5h8v6.5h-13z":"M1.5 3.5h4.5l1 1.5h7.5v7.5h-13z"}" fill="${open?"#dcb67a":"#c09553"}"/></svg>`:fileBadge(name);
+  r.innerHTML=chev+`<span class="ico">${icon}</span><span class="nm"></span><button class="dots" aria-label="Options">⋯</button>`;
+  r.children[2].textContent=name;r.onclick=e=>{if(e.target.classList.contains("dots"))return;click()};
+  r.children[3].onclick=e=>{e.stopPropagation();itemMenu(path,isDir)};
+  if(depth>0){let g="";for(let k=0;k<depth;k++)g+=`<i class="ig" style="left:${14+k*16}px"></i>`;r.insertAdjacentHTML("afterbegin",g)}
+  return r}
+const FB={js:["JS","#f1e05a","#222"],mjs:["JS","#f1e05a","#222"],jsx:["JSX","#61dafb","#222"],ts:["TS","#3178c6","#fff"],tsx:["TSX","#3178c6","#fff"],json:["{}","#cbcb41","#222"],html:["<>","#e44d26","#fff"],css:["#","#42a5f5","#fff"],scss:["#","#cd6799","#fff"],md:["M↓","#519aba","#fff"],py:["PY","#3776ab","#fff"],c:["C","#5c6bc0","#fff"],h:["H","#5c6bc0","#fff"],cpp:["C+","#00599c","#fff"],rs:["RS","#dea584","#222"],java:["J","#e76f00","#fff"],go:["GO","#00add8","#fff"],sh:["$","#4eaa25","#fff"],vue:["V","#41b883","#fff"],svg:["◇","#ffb13b","#222"]};
+function fileBadge(n){const e=(n.split(".").pop()||"").toLowerCase();const b=FB[e]||["≡","#6d8086","#fff"];return `<span class="fb" style="background:${b[1]};color:${b[2]}">${b[0]}</span>`}
+function fileIcon(n){return ""}
 function itemMenu(path,isDir){
   sheet(`<h3></h3><button class="opt" id="m1"><b>Rename</b></button><button class="opt" id="m2"><b>Delete</b></button><button class="cancel">Cancel</button>`,d=>{
     d.querySelector("h3").textContent=path;
