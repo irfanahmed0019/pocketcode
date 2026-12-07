@@ -3,12 +3,25 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "Cross-Origin-Embedder-Policy", "value": "credentialless" },
-        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" }
+        {
+          "key": "Cross-Origin-Embedder-Policy",
+          "value": "credentialless"
+        },
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin"
+        }
       ]
     }
   ],
   "rewrites": [
-    { "source": "/PocketCode.apk", "destination": "/api/apk" }
+    {
+      "source": "/PocketCode.apk",
+      "destination": "/api/apk"
+    },
+    {
+      "source": "/cm/core.js",
+      "destination": "/api/cmcore"
+    }
   ]
 }
