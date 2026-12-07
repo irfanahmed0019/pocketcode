@@ -7,7 +7,7 @@ let saveT;function saveSoon(){clearTimeout(saveT);saveT=setTimeout(save,400)}add
 let editor, models={}, collapsed={}, wc=null, shellInput=null, term=null, fit=null, wcState="off", serverUrl=null, tm, syncT;
 
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.files?s:null}catch(e){return null}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Storage full");return}remember()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Storage full");return}remember();try{window.dispatchEvent(new Event("pc:save"))}catch(e){}}
 function remember(){if(!Object.keys(S.files).length)return;try{const j=JSON.stringify(S);if(j.length>1500000)return;localStorage.setItem("pc.ws."+S.name,j);let r=JSON.parse(localStorage.getItem("pc.recent")||"[]");if(r[0]!==S.name){r=[S.name].concat(r.filter(x=>x!==S.name)).slice(0,5);localStorage.setItem("pc.recent",JSON.stringify(r))}}catch(e){}}
 function toast(m){const t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(tm);tm=setTimeout(()=>t.hidden=true,2600)}
 const lang=p=>({js:"javascript",jsx:"javascript",mjs:"javascript",ts:"typescript",tsx:"typescript",json:"json",html:"html",vue:"html",css:"css",scss:"scss",md:"markdown",svg:"xml"}[p.split(".").pop().toLowerCase()]||"plaintext");
@@ -67,7 +67,37 @@ $("#btnNewFile").onclick=()=>{const n=(prompt("File path (e.g. src/Header.jsx)")
 $("#btnNewFolder").onclick=()=>{const n=(prompt("Folder name")||"").trim().replace(/^\/+|\/+$/g,"");if(!n)return;const p=n+"/.gitkeep";S.files[p]="";wcWrite(p,"");renderTree();save()};
 
 /* ---------- editor ---------- */
-function modelFor(p){if(!models[p]){models[p]=monaco.editor.createModel(S.files[p]||"",lang(p),monaco.Uri.parse("file:///"+p));models[p].onDidChangeContent(()=>{S.files[p]=models[p].getValue();saveSoon();wcWriteDebounced(p);if(!wc&&$("#autoStatic")&&S.tpl==="static")staticPreview()})}return models[p]}
+const isTouch=()=>isMobile()||matchMedia("(pointer:coarse)").matches;
+let cmView=null,cmCur=null;
+function onModelChange(p,txt){S.files[p]=txt;saveSoon();wcWriteDebounced(p);if(!wc&&$("#autoStatic")&&S.tpl==="static")staticPreview()}
+function cmModel(p){
+  const m={path:p,state:PCM.makeState(S.files[p]||"",p,txt=>onModelChange(p,txt),(l,c)=>{$("#stPos").textContent=`Ln ${l}, Col ${c}`}),
+    dispose(){if(cmCur===m)cmCur=null},
+    cur(){return cmCur===m&&cmView?cmView.state:m.state},
+    getValue(){return this.cur().doc.toString()},
+    getValueInRange(r){return this.cur().doc.sliceString(r.from,r.to)},
+    getFullModelRange(){return {from:0,to:this.cur().doc.length}}};
+  const ld=PCM.langLoader(p);if(ld)ld().then(ext=>{const eff=PCM.lang.reconfigure(ext);if(cmCur===m&&cmView)cmView.dispatch({effects:eff});else m.state=m.state.update({effects:eff}).state}).catch(()=>{});
+  return m}
+function modelFor(p){if(!models[p]){if(cmView||window.PCM){models[p]=cmModel(p)}else{models[p]=monaco.editor.createModel(S.files[p]||"",lang(p),monaco.Uri.parse("file:///"+p));models[p].onDidChangeContent(()=>onModelChange(p,models[p].getValue()))}}return models[p]}
+function initCM(){
+  import("/cm/cm.js").then(()=>{
+    const host=$("#monaco");host.innerHTML="";
+    cmView=new PCM.EditorView({parent:host,state:PCM.EditorState.create({doc:""})});
+    editor={
+      focus(){cmView.focus()},layout(){cmView.requestMeasure()},
+      setModel(m){if(cmCur&&cmCur!==m)cmCur.state=cmView.state;cmCur=m;cmView.setState(m.state);const h=m.state.selection.main.head,l=m.state.doc.lineAt(h);$("#stPos").textContent=`Ln ${l.number}, Col ${h-l.from+1}`},
+      getModel(){return cmCur},
+      getSelection(){const r=cmView.state.selection.main;return {from:r.from,to:r.to,isEmpty:()=>r.empty}},
+      getPosition(){const h=cmView.state.selection.main.head,l=cmView.state.doc.lineAt(h);return {lineNumber:l.number,column:h-l.from+1}},
+      setPosition(p){const l=cmView.state.doc.line(Math.min(p.lineNumber,cmView.state.doc.lines));const pos=Math.min(l.from+p.column-1,l.to);cmView.dispatch({selection:{anchor:pos},scrollIntoView:true})},
+      executeEdits(src,ed){const e=ed[0],r=e.range;cmView.dispatch({changes:{from:r.from,to:r.to,insert:e.text},selection:{anchor:r.from+e.text.length},scrollIntoView:true,userEvent:"input"})},
+      trigger(src,act,arg){if(act==="undo")PCM.undo(cmView);else if(act==="redo")PCM.redo(cmView);else if(act==="type"&&arg)cmView.dispatch(cmView.state.replaceSelection(arg.text),{scrollIntoView:true,userEvent:"input.type"})},
+      addAction(){},getDomNode(){return host},updateOptions(){},onDidChangeCursorPosition(){}};
+    window.__editor=editor;
+    S.open=S.open||[];openFile(S.active||Object.keys(S.files)[0]);
+  }).catch(e=>{console.warn("CodeMirror failed, using Monaco",e);window.__cmFail=1;initMonaco()});
+}
 function openFile(p){
   const w=$("#welcome");
   if(!p||S.files[p]==null){w.hidden=false;showWelcome();renderTabs();return}
@@ -76,6 +106,9 @@ function openFile(p){
   renderTabs();renderTree();save();$("#crumbs").textContent=p.split("/").join("  ›  ");$("#stLang").textContent=lang(p)}
 function renderTabs(){const t=$("#tabs");t.innerHTML="";S.open=S.open.filter(p=>S.files[p]!=null);S.open.forEach(p=>{const d=document.createElement("div");d.className="tab"+(p===S.active?" on":"");d.innerHTML=`<span></span><span class="x" aria-label="Close">×</span>`;d.firstChild.textContent=p.split("/").pop();d.onclick=e=>{if(e.target.classList.contains("x")){S.open=S.open.filter(x=>x!==p);if(S.active===p)S.active=S.open[S.open.length-1]||null;openFile(S.active);return}openFile(p)};t.appendChild(d)})}
 function initEditor(){
+  if(isTouch()&&!window.__cmFail)return initCM();
+  initMonaco()}
+function initMonaco(){
   require.config({paths:{vs:"https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs"}});
   window.MonacoEnvironment={getWorkerUrl:()=>"data:text/javascript;charset=utf-8,"+encodeURIComponent(`self.MonacoEnvironment={baseUrl:"https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/"};importScripts("https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/base/worker/workerMain.js");`)};
   require(["vs/editor/editor.main"],()=>{
@@ -299,6 +332,9 @@ if(S)renderTree();
 initTerm();initEditor();try{const rm=()=>{try{window.monaco&&monaco.editor.remeasureFonts()}catch(e){}};document.fonts&&document.fonts.ready.then(()=>setTimeout(rm,200));setTimeout(rm,1500)}catch(e){}setView("editor");
 if(!window.crossOriginIsolated)status("Runtime needs Chrome/Edge (static preview works)",0);
 window.__S=()=>S;
+window.__ext=(p,text)=>{const isNew=S.files[p]==null;S.files[p]=text;const m=models[p];
+  if(m){if(cmView&&cmCur===m){cmView.dispatch({changes:{from:0,to:cmView.state.doc.length,insert:text}})}else if(m.setValue){m.setValue(text)}else{delete models[p]}}
+  if(isNew){renderTree();renderTabs&&renderTabs()}save()};
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
 let dip=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();dip=e;const b=document.createElement("button");b.className="tb";b.textContent="Install app";b.onclick=async()=>{dip.prompt();await dip.userChoice;b.remove()};$("#titlebar").insertBefore(b,$("#btnRun"))});
 
