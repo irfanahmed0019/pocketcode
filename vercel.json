@@ -22,6 +22,18 @@
     {
       "source": "/cm/core.js",
       "destination": "/api/cmcore"
+    },
+    {
+      "source": "/icon-192.png",
+      "destination": "/api/icon?n=icon-192.png"
+    },
+    {
+      "source": "/icon-512.png",
+      "destination": "/api/icon?n=icon-512.png"
+    },
+    {
+      "source": "/icon-maskable.png",
+      "destination": "/api/icon?n=icon-maskable.png"
     }
   ]
 }
