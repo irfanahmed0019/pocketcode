@@ -157,3 +157,4 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .row .ig{position:absolute;top:0;bottom:0;width:1px;background:#3a3a3a}
 #tmxNote{position:absolute;top:40px;left:0;right:0;z-index:3;background:#3a3320;color:#e8d9a8;font-size:12px;padding:6px 10px;display:flex;align-items:center;gap:8px;justify-content:space-between}
 #tmxNote[hidden]{display:none}
+#simpleEd{display:block;width:100%;height:100%;box-sizing:border-box;background:#1e1e1e;color:#d4d4d4;border:0;outline:0;resize:none;padding:10px 12px;font:14px/22px "Roboto Mono","Droid Sans Mono",Menlo,Consolas,"Courier New",monospace;tab-size:2;white-space:pre-wrap;overflow:auto;caret-color:#fff}
