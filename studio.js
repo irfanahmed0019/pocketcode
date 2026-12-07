@@ -21,7 +21,7 @@ function setView(v){
   else if(v==="files"){$("#tree").hidden=false;$("#gitPane").hidden=true;$("#sideTitle").textContent="EXPLORER"}
   if(v==="editor"&&editor)setTimeout(()=>editor.layout(),30);
 }
-function panelTab(p){$$("#panelTabs [data-p]").forEach(b=>b.classList.toggle("on",b.dataset.p===p));$("#termBox").hidden=p!=="terminal";$("#prevBox").hidden=p!=="preview";if(p==="terminal")setTimeout(()=>fit&&fit.fit(),30)}
+function panelTab(p){["#btnReloadPrev","#btnOpenPrev"].forEach(s=>{const e=$(s);if(e)e.style.display=p==="preview"?"":"none"});$$("#panelTabs [data-p]").forEach(b=>b.classList.toggle("on",b.dataset.p===p));$("#termBox").hidden=p!=="terminal";$("#prevBox").hidden=p!=="preview";if(p==="terminal")setTimeout(()=>fit&&fit.fit(),30)}
 $$("#activity button,#bottomnav button").forEach(b=>b.onclick=()=>{
   const v=b.dataset.v;
   if(!isMobile()){ if(v==="files"||v==="git")return setView(v); if(v==="terminal"||v==="preview")return panelTab(v); return editor&&editor.focus() }
@@ -115,6 +115,7 @@ function initCM(){
   let done=false;const bail=r=>{if(done)return;done=true;console.warn("CM fallback:",r);initSimple("cm:"+r)};
   const guard=setTimeout(()=>bail("timeout"),9000);
   import("/cm/cm.js?v=11").then(()=>{
+    clearTimeout(guard);
     const host=$("#monaco");host.innerHTML="";
     cmView=new PCM.EditorView({parent:host,state:PCM.EditorState.create({doc:""})});
     edMode="cm";
@@ -133,16 +134,16 @@ function initCM(){
     // health check: the editor must really be on screen, otherwise use the simple editor
     const check=n=>setTimeout(()=>{if(done)return;try{
       const ed=$("#editorBox").getBoundingClientRect(),c=cmView.dom.getBoundingClientRect(),ct=cmView.contentDOM;
-      const visible=ed.height>0&&getComputedStyle($("#monaco")).display!=="none";
+      const visible=ed.height>0&&getComputedStyle($("#monaco")).display!=="none"&&$("#welcome").hidden;
       if(!visible){if(n<6)return check(n+1);return}
       if(!(c.height>40&&ct&&ct.isContentEditable&&cmView.dom.isConnected&&cmView.dom.querySelector(".cm-line")))return bail("render h="+Math.round(c.height));
       done=true;clearTimeout(guard)}catch(e){bail("check "+e.message)}},700);
-    check(0);
+    window.__cmRecheck=()=>{if(!done)check(0)};check(0);
   }).catch(e=>bail("load "+(e&&e.message||e)));
 }
 
 function openFile(p){
-  const w=$("#welcome");
+  const w=$("#welcome");setTimeout(()=>window.__cmRecheck&&window.__cmRecheck(),50);
   if(!p||S.files[p]==null){w.hidden=false;showWelcome();renderTabs();return}
   w.hidden=true;S.active=p;if(!S.open.includes(p))S.open.push(p);
   if(editor){editor.setModel(modelFor(p))}
@@ -183,7 +184,17 @@ function initMonaco(){
 $("#keyRow").addEventListener("mousedown",e=>e.preventDefault());
 $("#keyRow").onclick=e=>{const b=e.target.closest("button");if(!b||!editor)return;if(b.dataset.act){editor.trigger("kb",b.dataset.act,null);return editor.focus()}
   const i=b.dataset.i;if(b.dataset.b){const sel=editor.getSelection();editor.executeEdits("kb",[{range:sel,text:i}]);const p=editor.getPosition();editor.setPosition({lineNumber:p.lineNumber,column:p.column-1})}else editor.trigger("kb","type",{text:i});editor.focus()};
-$("#btnPalette").onclick=()=>{if(isMobile())setView("editor");editor&&(editor.focus(),editor.trigger("ui","editor.action.quickCommand",null))};
+function palette(){
+  const A=startActions();
+  const cmds=[["New File",()=>A.new()],["Open File",()=>A.files()],["Open Folder",()=>A.folder()],["Open Repository",()=>A.repo()],["Open ZIP",()=>A.zip()],["Go to Terminal",()=>setView("terminal")],["Go to Preview",()=>setView("preview")],["Publish",()=>setView("git")],["Download ZIP",()=>zip()],["Switch editor Simple / Auto",()=>{localStorage.setItem("pc.editor",localStorage.getItem("pc.editor")==="simple"?"auto":"simple");save();location.reload()}]];
+  const items=Object.keys(S.files).sort().map(p=>["Go to file: "+p,()=>{openFile(p);if(isMobile())setView("editor")}]).concat(cmds);
+  sheet(`<h3>Commands</h3><input id="palQ" class="in" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Type to filter" style="width:100%;box-sizing:border-box;margin-bottom:8px"><div id="palL" style="max-height:50vh;overflow:auto"></div><button class="cancel">Close</button>`,d=>{
+    const q=d.querySelector("#palQ"),L=d.querySelector("#palL");d.querySelector(".cancel").onclick=closeSheet;
+    const draw=()=>{const f=q.value.toLowerCase();L.innerHTML="";items.filter(i=>i[0].toLowerCase().includes(f)).slice(0,40).forEach(i=>{const b=document.createElement("button");b.className="opt";b.innerHTML="<b></b>";b.firstChild.textContent=i[0];b.onclick=()=>{closeSheet();i[1]()};L.appendChild(b)})};
+    q.oninput=draw;draw();
+  });
+}
+$("#btnPalette").onclick=()=>{if(edMode==="monaco"&&editor){if(isMobile())setView("editor");editor.focus();editor.trigger("ui","editor.action.quickCommand",null)}else palette()};
 
 /* ---------- sheets ---------- */
 function sheet(html,init){$("#sheetBody").innerHTML=html;$("#sheet").hidden=false;init&&init($("#sheetBody"));$("#sheet").onclick=e=>{if(e.target.id==="sheet")closeSheet()}}
@@ -199,9 +210,24 @@ async function openRepo(){
   if(!/^[\w.-]+\/[\w.-]+$/.test(v))return v&&toast("Use the form owner/name");
   toast("Downloading "+v+"...");
   try{const H={Accept:"application/vnd.github+json"};const t=localStorage.getItem("pc.gh");if(t)H.Authorization="Bearer "+t;
-    const r=await fetch("https://api.github.com/repos/"+v+"/zipball",{headers:H});if(!r.ok)throw new Error(r.status===404?"Repository not found (private repos need your GitHub token from Publish)":"GitHub error "+r.status);
-    const z=await JSZip.loadAsync(await r.arrayBuffer());const out=[];const names=Object.keys(z.files).filter(n=>!z.files[n].dir);const top=names[0].split("/")[0]+"/";
-    for(const n of names){out.push({path:n.slice(top.length),file:await z.files[n].async("blob")})}
+    let out=[];
+    try{
+      const r=await fetch("https://api.github.com/repos/"+v+"/zipball",{headers:H});if(!r.ok)throw new Error("zip "+r.status);
+      const z=await JSZip.loadAsync(await r.arrayBuffer());const names=Object.keys(z.files).filter(n=>!z.files[n].dir);const top=names[0].split("/")[0]+"/";
+      for(const n of names){out.push({path:n.slice(top.length),file:await z.files[n].async("blob")})}
+    }catch(e0){
+      // the zip download is blocked by browser CORS rules on some setups: read the file tree and fetch text files one by one
+      out=[];const rt=await fetch("https://api.github.com/repos/"+v+"/git/trees/HEAD?recursive=1",{headers:H});
+      if(!rt.ok)throw new Error(rt.status===404?"Repository not found (private repos need your GitHub token from Publish)":rt.status===403?"GitHub rate limit hit, try again later or add your token in Publish":"GitHub error "+rt.status);
+      const tj=await rt.json();const list=(tj.tree||[]).filter(x=>x.type==="blob"&&!SKIP.test(x.path)&&!BIN.test(x.path)&&(x.size||0)<300000).slice(0,400);
+      if(!list.length)throw new Error("No text files found");
+      toast("Downloading "+list.length+" files...");let i=0;
+      const one=async()=>{while(i<list.length){const x=list[i++];try{
+        const rr=t?await fetch("https://api.github.com/repos/"+v+"/git/blobs/"+x.sha,{headers:{Accept:"application/vnd.github.raw",Authorization:"Bearer "+t}}):await fetch("https://raw.githubusercontent.com/"+v+"/HEAD/"+x.path.split("/").map(encodeURIComponent).join("/"));
+        if(rr.ok)out.push({path:x.path,file:await rr.blob()})}catch(e){}}};
+      await Promise.all([one(),one(),one(),one(),one(),one()]);
+      if(!out.length)throw new Error("Could not download files");
+    }
     await load_(out,v.split("/")[1],true);
     if(t){localStorage.setItem("pc.ghrepo",v.split("/")[1])}
   }catch(e){toast(e.message||"Could not download that repository")}}
@@ -269,7 +295,7 @@ function about(){sheet(`<h3>How it runs</h3><p><b>On this device:</b> a real Nod
 /* ---------- WebContainer runtime ---------- */
 function toTree(files){const root={};Object.entries(files).forEach(([p,c])=>{const parts=p.split("/");let n=root;parts.slice(0,-1).forEach(d=>{n[d]=n[d]||{directory:{}};n=n[d].directory});n[parts[parts.length-1]]={file:{contents:c}}});return root}
 function status(t,c){const s=$("#stRuntime");s.textContent="● "+t;s.style.opacity=c?1:.85}
-function initTerm(){term=new Terminal({fontSize:13,fontFamily:"ui-monospace,Menlo,Consolas,monospace",theme:{background:"#1e1e1e"},convertEol:true,cursorBlink:true,scrollback:3000});fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open($("#term"));setTimeout(()=>fit.fit(),50);addEventListener("resize",()=>fit.fit());term.writeln("\x1b[1mPocketCode terminal\x1b[0m  Press Run to install and start your project.\r\n")}
+function initTerm(){term=new Terminal({fontSize:13,fontFamily:"ui-monospace,Menlo,Consolas,monospace",theme:{background:"#1e1e1e"},convertEol:true,cursorBlink:true,scrollback:3000});fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open($("#term"));setTimeout(()=>fit.fit(),50);addEventListener("resize",()=>fit.fit());term.writeln("\x1b[1mSandbox terminal\x1b[0m\r\nThe in-browser sandbox is not available in this build.\r\nTap the Termux tab above and connect for a real shell (gcc, python, node, git).\r\n")}
 async function bootWC(){
   if(wc)return wc;
   if(!window.crossOriginIsolated)throw new Error("This browser tab is not cross-origin isolated, so the on-device Node runtime cannot start. Try Chrome or Edge, or use Codespaces.");
