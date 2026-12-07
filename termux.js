@@ -84,32 +84,35 @@ const sendRaw=d=>{if(ws&&ws.readyState===1)ws.send(d)};
 let ctrlOn=false;
 function setupKeys(){
   const T=$("#tmxTerm");T.classList.add("k");
-  const ta=tx.textarea;if(ta){ta.setAttribute("inputmode","none");ta.setAttribute("autocomplete","off");ta.setAttribute("autocorrect","off");ta.setAttribute("autocapitalize","off");ta.setAttribute("spellcheck","false")}
-  T.insertAdjacentHTML("afterend",`<div id="tmxKeys"><div class="kr"><input id="tmxIn" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="Type a command, press Enter"><button id="tmxRun" class="kb">&#9654; Run</button><button data-k="\r" class="kb">Enter</button></div><div class="kr"><button data-k="\x1b" class="kb">Esc</button><button data-k="\t" class="kb">Tab</button><button id="tmxCtrl" class="kb">Ctrl</button><button data-k="\x1b[D" class="kb">&larr;</button><button data-k="\x1b[B" class="kb">&darr;</button><button data-k="\x1b[A" class="kb">&uarr;</button><button data-k="\x1b[C" class="kb">&rarr;</button></div></div>`);
-  $("#tmxRun").onclick=()=>{
-    const S=SK&&SK();const f=S&&S.active;if(!f){toast("Open a file first");return}
-    const e=(f.split(".").pop()||"").toLowerCase(),q="'"+f.replace(/'/g,"'\\''")+"'",o="/tmp/pc_out";
-    const m={c:`gcc ${q} -o ${o} && ${o}`,cpp:`g++ ${q} -o ${o} && ${o}`,cc:`g++ ${q} -o ${o} && ${o}`,py:`python ${q}`,js:`node ${q}`,mjs:`node ${q}`,rs:`rustc ${q} -o ${o} && ${o}`,sh:`bash ${q}`,java:`java ${q}`,go:`go run ${q}`,rb:`ruby ${q}`}[e];
-    if(!m){toast("No run command for ."+e+" files");return}
-    pushDiff();
-    setTimeout(()=>sendRaw(`clear; cd ~/pocketcode/${proj()} && ${m}\r`),350);
-  };
-  const K=$("#tmxKeys"),inp=$("#tmxIn"),cb=$("#tmxCtrl");
+  const coarse=matchMedia("(pointer:coarse)").matches;
+  const ta=tx.textarea;if(ta&&coarse){ta.setAttribute("inputmode","none");ta.setAttribute("autocomplete","off");ta.setAttribute("autocorrect","off");ta.setAttribute("autocapitalize","off");ta.setAttribute("spellcheck","false")}
+  T.insertAdjacentHTML("afterend",`<div id="tmxKeys"><div class="kr"><button data-k="\x1b" class="kb">Esc</button><button data-k="\t" class="kb">Tab</button><button id="tmxCtrl" class="kb">Ctrl</button><button data-k="\x1b[D" class="kb">&larr;</button><button data-k="\x1b[B" class="kb">&darr;</button><button data-k="\x1b[A" class="kb">&uarr;</button><button data-k="\x1b[C" class="kb">&rarr;</button></div></div>`);
+  const K=$("#tmxKeys"),cb=$("#tmxCtrl");
   K.addEventListener("mousedown",e=>{if(e.target.tagName==="BUTTON")e.preventDefault()});
   K.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
     if(b.id==="tmxCtrl"){ctrlOn=!ctrlOn;b.classList.toggle("on",ctrlOn);return}
-    const k=b.dataset.k;if(k==null)return;
-    if(k==="\r"){const v=inp.value;inp.value="";sendRaw(v+"\r");return}
-    sendRaw(k)});
-  inp.addEventListener("keydown",e=>{
-    if(e.key==="Enter"&&!e.isComposing){e.preventDefault();const v=inp.value;inp.value="";sendRaw(v+"\r")}
-    else if(e.key==="Backspace"&&inp.value===""){e.preventDefault();sendRaw("\x7f")}
-    else if(inp.value===""&&!e.isComposing&&!ctrlOn){const m={ArrowUp:"\x1b[A",ArrowDown:"\x1b[B",ArrowLeft:"\x1b[D",ArrowRight:"\x1b[C",Tab:"\t"}[e.key];if(m){e.preventDefault();sendRaw(m)}}
+    const k=b.dataset.k;if(k!=null)sendRaw(k);if(coarse&&hin)hin.focus()});
+  if(!coarse)return;
+  // phones: a hidden password-type field. Gboard does not compose or autocorrect in it, so characters arrive committed.
+  T.insertAdjacentHTML("beforeend",`<input id="tmxHin" type="password" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="terminal input">`);
+  const hin=$("#tmxHin");
+  const out=t=>{if(!t)return;if(ctrlOn){ctrlOn=false;cb.classList.remove("on");const c=t.toLowerCase();if(c.length===1&&c>="a"&&c<="z"){sendRaw(String.fromCharCode(c.charCodeAt(0)-96));return}if(c==="[")return sendRaw("\x1b")}sendRaw(t.replace(/\n/g,"\r"))};
+  T.addEventListener("click",()=>hin.focus());
+  hin.addEventListener("keydown",e=>{
+    const m={Enter:"\r",Backspace:"\x7f",Tab:"\t",Escape:"\x1b",ArrowUp:"\x1b[A",ArrowDown:"\x1b[B",ArrowLeft:"\x1b[D",ArrowRight:"\x1b[C"}[e.key];
+    if(m){e.preventDefault();sendRaw(m)}
   });
-  inp.addEventListener("input",e=>{
-    if(ctrlOn&&inp.value&&!e.isComposing){const c=inp.value.slice(-1).toLowerCase();inp.value="";ctrlOn=false;cb.classList.remove("on");
-      if(c>="a"&&c<="z")sendRaw(String.fromCharCode(c.charCodeAt(0)-96));else if(c==="[")sendRaw("\x1b");}
+  hin.addEventListener("beforeinput",e=>{
+    if(e.inputType==="insertText"&&e.data){e.preventDefault();out(e.data)}
+    else if(e.inputType==="insertLineBreak"||e.inputType==="insertParagraph"){e.preventDefault();sendRaw("\r")}
+    else if(e.inputType==="deleteContentBackward"){e.preventDefault();sendRaw("\x7f")}
+    else if(e.inputType==="insertFromPaste"&&e.data){e.preventDefault();out(e.data)}
   });
+  let comp=false;
+  hin.addEventListener("compositionstart",()=>{comp=true});
+  hin.addEventListener("compositionend",e=>{comp=false;const v=e.data||hin.value;hin.value="";out(v)});
+  hin.addEventListener("input",e=>{if(comp||e.isComposing)return;const v=hin.value;hin.value="";out(v)});
+  window.__tmxFocus=()=>hin.focus();
 }
 function attach(){
   if(!tx){
