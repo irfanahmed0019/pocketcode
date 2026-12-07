@@ -1,0 +1,1 @@
+import{a,b,c,d,e}from"./c-VY4V3X3C.js";import"./c-CJAXWRSP.js";import"./c-ERWXL657.js";import"./c-D43LMSGX.js";import"./c-IDRC3D7C.js";import"./core.js";export{e as autoCloseTags,d as html,a as htmlCompletionSource,b as htmlCompletionSourceWith,c as htmlLanguage};
