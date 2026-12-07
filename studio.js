@@ -82,7 +82,7 @@ function initEditor(){
     monaco.editor.defineTheme("pc",{base:"vs-dark",inherit:true,rules:[],colors:{"editor.background":"#1e1e1e"}});
     monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({noSemanticValidation:true,noSyntaxValidation:false});
     monaco.languages.typescript.javascriptDefaults.setCompilerOptions({jsx:monaco.languages.typescript.JsxEmit.Preserve,allowNonTsExtensions:true,target:monaco.languages.typescript.ScriptTarget.ESNext});
-    editor=monaco.editor.create($("#monaco"),{theme:"pc",automaticLayout:true,minimap:{enabled:innerWidth>=1300,maxColumn:60,scale:1},fontSize:isMobile()?14:14,lineHeight:22,fontFamily:"ui-monospace,SFMono-Regular,Menlo,Consolas,monospace",tabSize:2,scrollBeyondLastLine:false,wordWrap:isMobile()?"on":"off",padding:{top:8},smoothScrolling:true,renderLineHighlight:"all",bracketPairColorization:{enabled:true},fixedOverflowWidgets:true,accessibilitySupport:"off"});
+    editor=monaco.editor.create($("#monaco"),{theme:"pc",automaticLayout:true,minimap:{enabled:innerWidth>=1300,maxColumn:60,scale:1},fontSize:isMobile()?14:14,lineHeight:22,fontFamily:'"Roboto Mono","Droid Sans Mono",Menlo,Consolas,"Courier New",monospace',tabSize:2,scrollBeyondLastLine:false,wordWrap:isMobile()?"on":"off",padding:{top:8},smoothScrolling:true,renderLineHighlight:"all",bracketPairColorization:{enabled:true},fixedOverflowWidgets:true,accessibilitySupport:"off"});
     editor.onDidChangeCursorPosition(e=>$("#stPos").textContent=`Ln ${e.position.lineNumber}, Col ${e.position.column}`);
     editor.addAction({id:"pc.run",label:"PocketCode: Run project",keybindings:[monaco.KeyMod.CtrlCmd|monaco.KeyCode.Enter],run:run});
     editor.addAction({id:"pc.publish",label:"PocketCode: Publish (GitHub + Vercel)",run:publishAll});editor.addAction({id:"pc.push",label:"PocketCode: Push to GitHub",run:githubSheet});
@@ -93,7 +93,7 @@ function initEditor(){
     if(touch)editor.updateOptions({
       acceptSuggestionOnEnter:"off",acceptSuggestionOnCommitCharacter:false,tabCompletion:"off",snippetSuggestions:"none",
       wordBasedSuggestions:"currentDocument",suggestSelection:"recentlyUsedByPrefix",quickSuggestionsDelay:300,
-      quickSuggestions:{other:true,comments:false,strings:false},
+      quickSuggestions:false,suggestOnTriggerCharacters:false,
       suggest:{matchOnWordStartOnly:true,showSnippets:false,showKeywords:true,showWords:true,preview:false,filterGraceful:false,localityBonus:true,insertMode:"replace",showStatusBar:false,maxVisibleSuggestions:6},
       parameterHints:{enabled:false},hover:{enabled:false},occurrencesHighlight:"off",selectionHighlight:false,matchBrackets:"near",
       renderLineHighlight:"line",smoothScrolling:false,bracketPairColorization:{enabled:false},guides:{indentation:false,bracketPairs:false},
@@ -296,7 +296,7 @@ $("#gPush").onclick=githubSheet;$("#gAll").onclick=publishAll;$("#gDeploy").oncl
 
 /* ---------- boot ---------- */
 if(S)renderTree();
-initTerm();initEditor();setView("editor");
+initTerm();initEditor();try{const rm=()=>{try{window.monaco&&monaco.editor.remeasureFonts()}catch(e){}};document.fonts&&document.fonts.ready.then(()=>setTimeout(rm,200));setTimeout(rm,1500)}catch(e){}setView("editor");
 if(!window.crossOriginIsolated)status("Runtime needs Chrome/Edge (static preview works)",0);
 window.__S=()=>S;
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
