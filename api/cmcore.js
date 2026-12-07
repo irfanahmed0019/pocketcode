@@ -1,0 +1,1 @@
+const a=require("./cmcore1.js"),b=require("./cmcore2.js");module.exports=(req,res)=>{res.setHeader("Content-Type","text/javascript; charset=utf-8");res.setHeader("Cache-Control","public, max-age=300");res.end(a+b)};
