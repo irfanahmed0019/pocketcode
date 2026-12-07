@@ -80,16 +80,40 @@ async function tryConnect(silent){
     if(await connect()){stop();attach();setState("on")}
   },1500);
 }
+const sendRaw=d=>{if(ws&&ws.readyState===1)ws.send(d)};
+let ctrlOn=false;
+function setupKeys(){
+  const T=$("#tmxTerm");T.classList.add("k");
+  const ta=tx.textarea;if(ta){ta.setAttribute("inputmode","none");ta.setAttribute("autocomplete","off");ta.setAttribute("autocorrect","off");ta.setAttribute("autocapitalize","off");ta.setAttribute("spellcheck","false")}
+  T.insertAdjacentHTML("afterend",`<div id="tmxKeys"><div class="kr"><input id="tmxIn" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="Type a command, press Enter"><button data-k="\r" class="kb">Enter</button></div><div class="kr"><button data-k="\x1b" class="kb">Esc</button><button data-k="\t" class="kb">Tab</button><button id="tmxCtrl" class="kb">Ctrl</button><button data-k="\x1b[D" class="kb">&larr;</button><button data-k="\x1b[B" class="kb">&darr;</button><button data-k="\x1b[A" class="kb">&uarr;</button><button data-k="\x1b[C" class="kb">&rarr;</button></div></div>`);
+  const K=$("#tmxKeys"),inp=$("#tmxIn"),cb=$("#tmxCtrl");
+  K.addEventListener("mousedown",e=>{if(e.target.tagName==="BUTTON")e.preventDefault()});
+  K.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+    if(b.id==="tmxCtrl"){ctrlOn=!ctrlOn;b.classList.toggle("on",ctrlOn);return}
+    const k=b.dataset.k;if(k==null)return;
+    if(k==="\r"){const v=inp.value;inp.value="";sendRaw(v+"\r");return}
+    sendRaw(k)});
+  inp.addEventListener("keydown",e=>{
+    if(e.key==="Enter"&&!e.isComposing){e.preventDefault();const v=inp.value;inp.value="";sendRaw(v+"\r")}
+    else if(e.key==="Backspace"&&inp.value===""){e.preventDefault();sendRaw("\x7f")}
+    else if(inp.value===""&&!e.isComposing&&!ctrlOn){const m={ArrowUp:"\x1b[A",ArrowDown:"\x1b[B",ArrowLeft:"\x1b[D",ArrowRight:"\x1b[C",Tab:"\t"}[e.key];if(m){e.preventDefault();sendRaw(m)}}
+  });
+  inp.addEventListener("input",e=>{
+    if(ctrlOn&&inp.value&&!e.isComposing){const c=inp.value.slice(-1).toLowerCase();inp.value="";ctrlOn=false;cb.classList.remove("on");
+      if(c>="a"&&c<="z")sendRaw(String.fromCharCode(c.charCodeAt(0)-96));else if(c==="[")sendRaw("\x1b");}
+  });
+}
 function attach(){
   if(!tx){
     tx=new Terminal({fontSize:13,cursorBlink:true,convertEol:false,theme:{background:"#1e1e1e"},fontFamily:"ui-monospace,Menlo,Consolas,monospace"});
     fit=new FitAddon.FitAddon();tx.loadAddon(fit);tx.open($("#tmxTerm"));
     tx.onData(d=>{if(ws&&ws.readyState===1)ws.send(d)});
+    setupKeys();
     tx.onResize(({cols,rows})=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:"resize",cols,rows}))});
     new ResizeObserver(()=>{if(state==="on")try{fit.fit()}catch(e){}}).observe($("#tmxTerm"));
   }else tx.reset();
   $("#term").hidden=true;$("#tmxTerm").hidden=false;startSync();
-  setTimeout(()=>{fit.fit();if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:"resize",cols:tx.cols,rows:tx.rows}));tx.focus()},60);
+  setTimeout(()=>{fit.fit();if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:"resize",cols:tx.cols,rows:tx.rows}));if(!matchMedia("(pointer:coarse)").matches)tx.focus()},60);
 }
 $("#tmxDisc").onclick=()=>{clearInterval(pullT);try{ws&&ws.close()}catch(e){}ws=null;stop();setState("off");toast("Disconnected from Termux")};
 /* ---- project sync: app <-> ~/pocketcode/<project> ---- */
@@ -120,7 +144,7 @@ function ctl(m){
   }
 }
 window.addEventListener("pc:save",()=>{clearTimeout(pushT);pushT=setTimeout(pushDiff,500)});
-$("#tmxSend").onclick=()=>{const n=pushDiff()||0;const S=SK();if(S&&ws)ws.send(`cd ~/pocketcode/${proj()} && ls\r`);toast("Synced to ~/pocketcode/"+proj());tx&&tx.focus()};
+$("#tmxSend").onclick=()=>{const n=pushDiff()||0;const S=SK();if(S&&ws)ws.send(`cd ~/pocketcode/${proj()} && ls\r`);toast("Synced to ~/pocketcode/"+proj())};
 bar.insertAdjacentHTML("afterend",`<div id="tmxNote" hidden>Files you make in the terminal will come back to the app after you update the helper. <button class="mini" id="tmxUpd">Copy update command</button></div>`);
 $("#tmxUpd").onclick=()=>{(navigator.clipboard?navigator.clipboard.writeText(SETUP):Promise.reject()).then(()=>toast("Copied. Paste it in Termux, then reconnect"),()=>toast("Long-press to copy"))};
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&mode()==="termux"&&state==="off"&&token()&&!poll)tryConnect(true)});
