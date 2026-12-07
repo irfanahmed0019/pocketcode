@@ -68,7 +68,7 @@ $("#btnNewFolder").onclick=()=>{const n=(prompt("Folder name")||"").trim().repla
 
 /* ---------- editor ---------- */
 const isTouch=()=>isMobile()||matchMedia("(pointer:coarse)").matches;
-let cmView=null,cmCur=null;
+let cmView=null,cmCur=null,edMode="monaco",simTa=null,simCur=null;
 function onModelChange(p,txt){S.files[p]=txt;saveSoon();wcWriteDebounced(p);if(!wc&&$("#autoStatic")&&S.tpl==="static")staticPreview()}
 function cmModel(p){
   const m={path:p,state:PCM.makeState(S.files[p]||"",p,txt=>onModelChange(p,txt),(l,c)=>{$("#stPos").textContent=`Ln ${l}, Col ${c}`}),
@@ -76,14 +76,48 @@ function cmModel(p){
     cur(){return cmCur===m&&cmView?cmView.state:m.state},
     getValue(){return this.cur().doc.toString()},
     getValueInRange(r){return this.cur().doc.sliceString(r.from,r.to)},
-    getFullModelRange(){return {from:0,to:this.cur().doc.length}}};
+    getFullModelRange(){return {from:0,to:this.cur().doc.length}},
+    setText(t){if(cmCur===m&&cmView)cmView.dispatch({changes:{from:0,to:cmView.state.doc.length,insert:t}});else m.state=m.state.update({changes:{from:0,to:m.state.doc.length,insert:t}}).state}};
   const ld=PCM.langLoader(p);if(ld)ld().then(ext=>{const eff=PCM.lang.reconfigure(ext);if(cmCur===m&&cmView)cmView.dispatch({effects:eff});else m.state=m.state.update({effects:eff}).state}).catch(()=>{});
   return m}
-function modelFor(p){if(!models[p]){if(cmView||window.PCM){models[p]=cmModel(p)}else{models[p]=monaco.editor.createModel(S.files[p]||"",lang(p),monaco.Uri.parse("file:///"+p));models[p].onDidChangeContent(()=>onModelChange(p,models[p].getValue()))}}return models[p]}
+function simModel(p){const m={path:p,text:S.files[p]||"",dispose(){if(simCur===m)simCur=null},
+  cur(){return simCur===m&&simTa?simTa.value:m.text},getValue(){return this.cur()},
+  getValueInRange(r){return this.cur().slice(r.from,r.to)},getFullModelRange(){return {from:0,to:this.cur().length}},
+  setText(t){m.text=t;if(simCur===m&&simTa)simTa.value=t}};return m}
+function modelFor(p){if(!models[p]){if(edMode==="cm")models[p]=cmModel(p);else if(edMode==="simple")models[p]=simModel(p);else{models[p]=monaco.editor.createModel(S.files[p]||"",lang(p),monaco.Uri.parse("file:///"+p));models[p].onDidChangeContent(()=>onModelChange(p,models[p].getValue()))}}return models[p]}
+function initSimple(reason){
+  try{if(cmView){cmView.destroy();cmView=null}}catch(e){}
+  Object.values(models).forEach(m=>{try{m.dispose()}catch(e){}});models={};cmCur=null;
+  const host=$("#monaco");host.innerHTML="";edMode="simple";
+  const ta=document.createElement("textarea");simTa=ta;ta.id="simpleEd";
+  ["autocapitalize:none","autocorrect:off","autocomplete:off","spellcheck:false","enterkeyhint:enter","data-gramm:false","wrap:soft"].forEach(x=>{const [k,v]=x.split(":");ta.setAttribute(k,v)});
+  host.appendChild(ta);
+  const pos=()=>{const v=ta.value,i=ta.selectionStart,before=v.slice(0,i),ln=before.split("\n").length;$("#stPos").textContent=`Ln ${ln}, Col ${i-before.lastIndexOf("\n")}`};
+  ta.addEventListener("input",()=>{if(simCur){simCur.text=ta.value;onModelChange(simCur.path,ta.value)}pos()});
+  ["keyup","click","focus"].forEach(ev=>ta.addEventListener(ev,pos));
+  ta.addEventListener("keydown",e=>{if(e.key==="Tab"){e.preventDefault();document.execCommand("insertText",false,"  ")}});
+  const edit=(from,to,text)=>{ta.focus();ta.setSelectionRange(from,to);if(!document.execCommand("insertText",false,text)){ta.setRangeText(text,from,to,"end");ta.dispatchEvent(new Event("input"))}};
+  editor={focus(){ta.focus()},layout(){},
+    setModel(m){if(simCur&&simCur!==m)simCur.text=ta.value;simCur=m;ta.value=m.text;ta.scrollTop=0;try{ta.setSelectionRange(0,0)}catch(e){}pos()},
+    getModel(){return simCur},
+    getSelection(){return {from:ta.selectionStart,to:ta.selectionEnd,isEmpty:()=>ta.selectionStart===ta.selectionEnd}},
+    getPosition(){const v=ta.value,i=ta.selectionStart,b=v.slice(0,i);return {lineNumber:b.split("\n").length,column:i-b.lastIndexOf("\n")}},
+    setPosition(p){const L=ta.value.split("\n");let off=0;for(let k=0;k<p.lineNumber-1&&k<L.length;k++)off+=L[k].length+1;const i=Math.min(off+p.column-1,ta.value.length);ta.setSelectionRange(i,i)},
+    executeEdits(src,ed){const e=ed[0];edit(e.range.from,e.range.to,e.text)},
+    trigger(src,act,arg){ta.focus();if(act==="undo")document.execCommand("undo");else if(act==="redo")document.execCommand("redo");else if(act==="type"&&arg)document.execCommand("insertText",false,arg.text)},
+    addAction(){},getDomNode(){return host},updateOptions(){},onDidChangeCursorPosition(){}};
+  window.__editor=editor;
+  if(reason){try{localStorage.setItem("pc.edlog",reason)}catch(e){}toast("Simple editor active")}
+  S.open=S.open||[];openFile(S.active||Object.keys(S.files)[0]);
+}
 function initCM(){
-  import("/cm/cm.js").then(()=>{
+  if(localStorage.getItem("pc.editor")==="simple")return initSimple();
+  let done=false;const bail=r=>{if(done)return;done=true;console.warn("CM fallback:",r);initSimple("cm:"+r)};
+  const guard=setTimeout(()=>bail("timeout"),9000);
+  import("/cm/cm.js?v=11").then(()=>{
     const host=$("#monaco");host.innerHTML="";
     cmView=new PCM.EditorView({parent:host,state:PCM.EditorState.create({doc:""})});
+    edMode="cm";
     editor={
       focus(){cmView.focus()},layout(){cmView.requestMeasure()},
       setModel(m){if(cmCur&&cmCur!==m)cmCur.state=cmView.state;cmCur=m;cmView.setState(m.state);const h=m.state.selection.main.head,l=m.state.doc.lineAt(h);$("#stPos").textContent=`Ln ${l.number}, Col ${h-l.from+1}`},
@@ -96,8 +130,17 @@ function initCM(){
       addAction(){},getDomNode(){return host},updateOptions(){},onDidChangeCursorPosition(){}};
     window.__editor=editor;
     S.open=S.open||[];openFile(S.active||Object.keys(S.files)[0]);
-  }).catch(e=>{console.warn("CodeMirror failed, using Monaco",e);window.__cmFail=1;initMonaco()});
+    // health check: the editor must really be on screen, otherwise use the simple editor
+    const check=n=>setTimeout(()=>{if(done)return;try{
+      const ed=$("#editorBox").getBoundingClientRect(),c=cmView.dom.getBoundingClientRect(),ct=cmView.contentDOM;
+      const visible=ed.height>0&&getComputedStyle($("#monaco")).display!=="none";
+      if(!visible){if(n<6)return check(n+1);return}
+      if(!(c.height>40&&ct&&ct.isContentEditable&&cmView.dom.isConnected&&cmView.dom.querySelector(".cm-line")))return bail("render h="+Math.round(c.height));
+      done=true;clearTimeout(guard)}catch(e){bail("check "+e.message)}},700);
+    check(0);
+  }).catch(e=>bail("load "+(e&&e.message||e)));
 }
+
 function openFile(p){
   const w=$("#welcome");
   if(!p||S.files[p]==null){w.hidden=false;showWelcome();renderTabs();return}
@@ -216,11 +259,11 @@ function openZip(){pickInput("pcZip",{accept:".zip,application/zip"},async fs=>{
     for(const n of names){const b=await z.files[n].async("blob");out.push({path:n.slice(top.length),file:b})}
     load_(out,fs[0].name.replace(/\.zip$/i,""),true)}catch(e){toast("Could not read that ZIP")}})}
 function newWorkspace(){Object.values(models).forEach(m=>m.dispose());models={};S=blank();save();renderTree();openFile(null);if(isMobile())setView("editor")}
-$("#btnMore").onclick=()=>sheet(`<h3>Project</h3><button class="opt" id="o5"><b>Open Folder</b><span>From your phone files</span></button><button class="opt" id="o6"><b>Open File</b><span>One or more files</span></button><button class="opt" id="o7"><b>Open ZIP</b></button><button class="opt" id="o1"><b>New empty workspace</b><span>Clears this project on this device</span></button><button class="opt" id="o2"><b>Publish</b><span>GitHub, Vercel, Codespaces</span></button><button class="opt" id="o3"><b>Download ZIP</b></button><button class="opt" id="o4"><b>About &amp; limits</b></button><button class="cancel">Close</button>`,d=>{
+$("#btnMore").onclick=()=>sheet(`<h3>Project</h3><button class="opt" id="o5"><b>Open Folder</b><span>From your phone files</span></button><button class="opt" id="o6"><b>Open File</b><span>One or more files</span></button><button class="opt" id="o7"><b>Open ZIP</b></button><button class="opt" id="o1"><b>New empty workspace</b><span>Clears this project on this device</span></button><button class="opt" id="o2"><b>Publish</b><span>GitHub, Vercel, Codespaces</span></button><button class="opt" id="o3"><b>Download ZIP</b></button><button class="opt" id="o8"><b>Editor: ${localStorage.getItem("pc.editor")==="simple"?"Simple (on)":"Auto"}</b><span>Tap to switch. Simple is a plain text box, always works.</span></button><button class="opt" id="o4"><b>About &amp; limits</b></button><button class="cancel">Close</button>`,d=>{
   d.querySelector(".cancel").onclick=closeSheet;
   d.querySelector("#o1").onclick=()=>{closeSheet();if(confirm("Clear the current workspace? Download the ZIP first if you want to keep it."))newWorkspace()};
   d.querySelector("#o5").onclick=()=>{closeSheet();openFolder()};d.querySelector("#o6").onclick=()=>{closeSheet();openFiles()};d.querySelector("#o7").onclick=()=>{closeSheet();openZip()};
-  d.querySelector("#o2").onclick=()=>{closeSheet();setView("git")};d.querySelector("#o3").onclick=()=>{closeSheet();zip()};d.querySelector("#o4").onclick=()=>{closeSheet();about()}});
+  d.querySelector("#o2").onclick=()=>{closeSheet();setView("git")};d.querySelector("#o3").onclick=()=>{closeSheet();zip()};d.querySelector("#o4").onclick=()=>{closeSheet();about()};d.querySelector("#o8").onclick=()=>{localStorage.setItem("pc.editor",localStorage.getItem("pc.editor")==="simple"?"auto":"simple");save();location.reload()}});
 function about(){sheet(`<h3>How it runs</h3><p><b>On this device:</b> a real Node.js and npm run inside your browser (WebContainers). It works on Chrome and Edge, and needs a phone with enough memory. Heavy installs make a phone warm.</p><p><b>In the cloud (free):</b> Push to GitHub, then Deploy to Vercel to build in Vercel's cloud, or open a full cloud VS Code in GitHub Codespaces (free monthly hours, billed only if you add a card).</p><p>Not supported: Python, Java, Docker, native npm packages, databases that need a server.</p><button class="cancel">Close</button>`,d=>d.querySelector(".cancel").onclick=closeSheet)}
 
 /* ---------- WebContainer runtime ---------- */
@@ -333,7 +376,7 @@ initTerm();initEditor();try{const rm=()=>{try{window.monaco&&monaco.editor.remea
 if(!window.crossOriginIsolated)status("Runtime needs Chrome/Edge (static preview works)",0);
 window.__S=()=>S;
 window.__ext=(p,text)=>{const isNew=S.files[p]==null;S.files[p]=text;const m=models[p];
-  if(m){if(cmView&&cmCur===m){cmView.dispatch({changes:{from:0,to:cmView.state.doc.length,insert:text}})}else if(m.setValue){m.setValue(text)}else{delete models[p]}}
+  if(m){if(m.setText)m.setText(text);else if(m.setValue)m.setValue(text);else delete models[p]}
   if(isNew){renderTree();renderTabs&&renderTabs()}save()};
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
 let dip=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();dip=e;const b=document.createElement("button");b.className="tb";b.textContent="Install app";b.onclick=async()=>{dip.prompt();await dip.userChoice;b.remove()};$("#titlebar").insertBefore(b,$("#btnRun"))});
