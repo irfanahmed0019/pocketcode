@@ -85,7 +85,15 @@ let ctrlOn=false;
 function setupKeys(){
   const T=$("#tmxTerm");T.classList.add("k");
   const ta=tx.textarea;if(ta){ta.setAttribute("inputmode","none");ta.setAttribute("autocomplete","off");ta.setAttribute("autocorrect","off");ta.setAttribute("autocapitalize","off");ta.setAttribute("spellcheck","false")}
-  T.insertAdjacentHTML("afterend",`<div id="tmxKeys"><div class="kr"><input id="tmxIn" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="Type a command, press Enter"><button data-k="\r" class="kb">Enter</button></div><div class="kr"><button data-k="\x1b" class="kb">Esc</button><button data-k="\t" class="kb">Tab</button><button id="tmxCtrl" class="kb">Ctrl</button><button data-k="\x1b[D" class="kb">&larr;</button><button data-k="\x1b[B" class="kb">&darr;</button><button data-k="\x1b[A" class="kb">&uarr;</button><button data-k="\x1b[C" class="kb">&rarr;</button></div></div>`);
+  T.insertAdjacentHTML("afterend",`<div id="tmxKeys"><div class="kr"><input id="tmxIn" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="Type a command, press Enter"><button id="tmxRun" class="kb">&#9654; Run</button><button data-k="\r" class="kb">Enter</button></div><div class="kr"><button data-k="\x1b" class="kb">Esc</button><button data-k="\t" class="kb">Tab</button><button id="tmxCtrl" class="kb">Ctrl</button><button data-k="\x1b[D" class="kb">&larr;</button><button data-k="\x1b[B" class="kb">&darr;</button><button data-k="\x1b[A" class="kb">&uarr;</button><button data-k="\x1b[C" class="kb">&rarr;</button></div></div>`);
+  $("#tmxRun").onclick=()=>{
+    const S=SK&&SK();const f=S&&S.active;if(!f){toast("Open a file first");return}
+    const e=(f.split(".").pop()||"").toLowerCase(),q="'"+f.replace(/'/g,"'\\''")+"'",o="/tmp/pc_out";
+    const m={c:`gcc ${q} -o ${o} && ${o}`,cpp:`g++ ${q} -o ${o} && ${o}`,cc:`g++ ${q} -o ${o} && ${o}`,py:`python ${q}`,js:`node ${q}`,mjs:`node ${q}`,rs:`rustc ${q} -o ${o} && ${o}`,sh:`bash ${q}`,java:`java ${q}`,go:`go run ${q}`,rb:`ruby ${q}`}[e];
+    if(!m){toast("No run command for ."+e+" files");return}
+    pushDiff();
+    setTimeout(()=>sendRaw(`clear; cd ~/pocketcode/${proj()} && ${m}\r`),350);
+  };
   const K=$("#tmxKeys"),inp=$("#tmxIn"),cb=$("#tmxCtrl");
   K.addEventListener("mousedown",e=>{if(e.target.tagName==="BUTTON")e.preventDefault()});
   K.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
