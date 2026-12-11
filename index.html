@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#181818">
 <title>PocketCode Studio</title>
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,7 +15,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="PocketCode">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
-<link rel="stylesheet" data-name="vs/editor/editor.main" href="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/editor/editor.main.css">
 <link rel="stylesheet" href="studio.css">
 </head>
 <body data-view="editor">
@@ -38,7 +39,7 @@
   </nav>
 
   <aside id="sidebar">
-    <div class="side-h"><span id="sideTitle">EXPLORER</span><div><button class="mini" id="btnNewFile" title="New file">＋ File</button><button class="mini" id="btnNewFolder" title="New folder">＋ Folder</button></div></div>
+    <div class="side-h"><span id="sideTitle">EXPLORER</span><div><button class="mini" id="btnFind" title="Search in files">Find</button><button class="mini" id="btnNewFile" title="New file">＋File</button><button class="mini" id="btnNewFolder" title="New folder">＋Folder</button></div></div>
     <div id="tree" role="tree"></div>
     <div id="gitPane" hidden>
       <p class="muted">Send your project to GitHub, then build it in the cloud on Vercel or open it in a full cloud VS Code (GitHub Codespaces).</p>
@@ -56,7 +57,7 @@
     <div id="crumbs"></div>
     <div id="editorBox"><div id="monaco"></div><div id="welcome" hidden></div></div>
     <div id="keyRow">
-      <button data-i="  ">Tab</button><button data-i="{}" data-b="1">{ }</button><button data-i="()" data-b="1">( )</button><button data-i="[]" data-b="1">[ ]</button><button data-i="<>" data-b="1">&lt; &gt;</button>
+      <button data-act="esc">Esc</button><button data-i="  ">Tab</button><button data-act="ctrl" class="ctrl">Ctrl</button><button data-act="left" aria-label="Cursor left">&larr;</button><button data-act="right" aria-label="Cursor right">&rarr;</button><button data-act="up" aria-label="Cursor up">&uarr;</button><button data-act="down" aria-label="Cursor down">&darr;</button><button data-act="home">Home</button><button data-act="end">End</button><button data-i="{}" data-b="1">{ }</button><button data-i="()" data-b="1">( )</button><button data-i="[]" data-b="1">[ ]</button><button data-i="<>" data-b="1">&lt; &gt;</button>
       <button data-i="/">/</button><button data-i=";">;</button><button data-i="=">=</button><button data-i="&quot;">"</button><button data-i="'">'</button><button data-i="`">`</button><button data-i="!">!</button><button data-act="undo">↶</button><button data-act="redo">↷</button>
     </div>
   </main>
@@ -88,8 +89,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
 <script src="studio.js"></script>
 <script src="ai.js"></script>
 <script src="termux.js"></script>
