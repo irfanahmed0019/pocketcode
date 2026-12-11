@@ -20,7 +20,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 #activity button.on{color:#fff;border-left-color:#fff}
 #sidebar{width:260px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;flex:none;min-height:0}
 .side-h{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;font-size:11px;letter-spacing:.08em;color:var(--mut)}
-.mini{background:#2d2d30;border:1px solid #3c3c3c;border-radius:6px;padding:3px 8px;font-size:12px;margin-left:4px;min-height:28px}
+.mini{background:#2d2d30;border:1px solid #3c3c3c;border-radius:6px;padding:3px 7px;font-size:11px;margin-left:3px;min-height:28px;white-space:nowrap}
 #tree{overflow:auto;flex:1;padding-bottom:20px}
 .row{display:flex;align-items:center;gap:6px;padding:0 6px;height:34px;cursor:pointer;white-space:nowrap}
 .row:hover{background:var(--hover)}.row.on{background:var(--sel);color:#fff}
@@ -44,6 +44,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 #welcome h2{color:#fff;font-weight:500;margin:0 0 6px}
 #keyRow{display:none;gap:6px;overflow-x:auto;padding:6px;background:var(--side);border-top:1px solid var(--line);scrollbar-width:none;flex:none}
 #keyRow button{flex:0 0 auto;min-width:42px;height:38px;background:#333;border-radius:8px;font-family:ui-monospace,monospace;font-size:14px}
+#keyRow button.ctrl{background:#3b4a63;color:#fff;font-weight:600}
 #panel{width:44%;min-width:320px;max-width:640px;display:flex;flex-direction:column;background:var(--bg);border-left:1px solid var(--line);flex:none;min-height:0}
 #panelTabs{display:flex;align-items:center;background:var(--bar);padding:0 6px;flex:none;height:36px}
 #panelTabs>button[data-p]{padding:0 10px;height:36px;font-size:11px;letter-spacing:.06em;color:var(--mut);border-bottom:1px solid transparent}
@@ -108,6 +109,10 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .ai-in{display:flex;gap:8px}.ai-in textarea{flex:1;resize:none;background:#1e1e1e;color:#fff;border:1px solid #3c3c3c;border-radius:10px;padding:10px;font:inherit;font-size:15px}
 .ai-in button{background:var(--acc);color:#fff;border-radius:10px;padding:0 18px;font-weight:600}
 #sheet{z-index:40}
+.ctrlG{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.ctrlG button{display:block;width:100%;text-align:left;background:#2d2d30;border:1px solid #3c3c3c;border-radius:10px;padding:9px 11px;min-height:50px}
+.ctrlG b{display:block;color:#fff;font-size:13px;font-weight:600}
+.ctrlG span{color:var(--mut);font-size:11px}
 .card select,.card code{font-size:13px}.card code{background:#1a1a1a;padding:1px 5px;border-radius:4px}
 @media(max-width:600px){.hide-m{display:none}.ai-h .muted{display:none}}
 #titlebar .tb{white-space:nowrap}
