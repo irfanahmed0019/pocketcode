@@ -11,6 +11,11 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("
 function remember(){if(!Object.keys(S.files).length)return;try{const j=JSON.stringify(S);if(j.length>1500000)return;localStorage.setItem("pc.ws."+S.name,j);let r=JSON.parse(localStorage.getItem("pc.recent")||"[]");if(r[0]!==S.name){r=[S.name].concat(r.filter(x=>x!==S.name)).slice(0,5);localStorage.setItem("pc.recent",JSON.stringify(r))}}catch(e){}}
 function toast(m){const t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(tm);tm=setTimeout(()=>t.hidden=true,2600)}
 const lang=p=>({js:"javascript",jsx:"javascript",mjs:"javascript",ts:"typescript",tsx:"typescript",json:"json",html:"html",vue:"html",css:"css",scss:"scss",md:"markdown",svg:"xml"}[p.split(".").pop().toLowerCase()]||"plaintext");
+/* ---------- on-demand CDN loading (phone boot stays light) ---------- */
+function loadScriptOnce(src){return new Promise((ok,bad)=>{if(document.querySelector('script[data-src="'+src+'"]'))return ok();const s=document.createElement("script");s.src=src;s.dataset.src=src;s.onload=ok;s.onerror=()=>bad(new Error("load "+src));document.head.appendChild(s)})}
+let jszipP;function ensureJSZip(){if(window.JSZip)return Promise.resolve();if(!jszipP)jszipP=loadScriptOnce("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");return jszipP}
+let monacoP;function ensureMonaco(){if(monacoP)return monacoP;monacoP=new Promise((ok,bad)=>{if(!document.querySelector('link[data-name="vs/editor/editor.main"]')){const l=document.createElement("link");l.rel="stylesheet";l.dataset.name="vs/editor/editor.main";l.href="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/editor/editor.main.css";document.head.appendChild(l)}loadScriptOnce("https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js").then(ok,bad)});return monacoP}
+
 
 /* ---------- views ---------- */
 function setView(v){
@@ -151,7 +156,7 @@ function openFile(p){
 function renderTabs(){const t=$("#tabs");t.innerHTML="";S.open=S.open.filter(p=>S.files[p]!=null);S.open.forEach(p=>{const d=document.createElement("div");d.className="tab"+(p===S.active?" on":"");d.innerHTML=`<span></span><span class="x" aria-label="Close">×</span>`;d.firstChild.textContent=p.split("/").pop();d.onclick=e=>{if(e.target.classList.contains("x")){S.open=S.open.filter(x=>x!==p);if(S.active===p)S.active=S.open[S.open.length-1]||null;openFile(S.active);return}openFile(p)};t.appendChild(d)})}
 function initEditor(){
   if(isTouch()&&!window.__cmFail)return initCM();
-  initMonaco()}
+  ensureMonaco().then(()=>initMonaco()).catch(()=>{window.__cmFail=1;initCM()})}
 function initMonaco(){
   require.config({paths:{vs:"https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs"}});
   window.MonacoEnvironment={getWorkerUrl:()=>"data:text/javascript;charset=utf-8,"+encodeURIComponent(`self.MonacoEnvironment={baseUrl:"https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/"};importScripts("https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/base/worker/workerMain.js");`)};
@@ -166,6 +171,7 @@ function initMonaco(){
     editor.addAction({id:"pc.deploy",label:"PocketCode: Deploy to Vercel",run:vercelSheet});
     editor.addAction({id:"pc.codespace",label:"PocketCode: Open in GitHub Codespaces",run:codespace});
     editor.addAction({id:"pc.zip",label:"PocketCode: Download ZIP",run:zip});
+    editor.addAction({id:"pc.search",label:"PocketCode: Search in files",keybindings:[monaco.KeyMod.CtrlCmd|monaco.KeyMod.Shift|monaco.KeyCode.KeyF],run:searchSheet});
     const touch=isMobile()||matchMedia("(pointer:coarse)").matches;
     if(touch)editor.updateOptions({
       acceptSuggestionOnEnter:"off",acceptSuggestionOnCommitCharacter:false,tabCompletion:"off",snippetSuggestions:"none",
@@ -182,11 +188,37 @@ function initMonaco(){
   });
 }
 $("#keyRow").addEventListener("mousedown",e=>e.preventDefault());
-$("#keyRow").onclick=e=>{const b=e.target.closest("button");if(!b||!editor)return;if(b.dataset.act){editor.trigger("kb",b.dataset.act,null);return editor.focus()}
+function moveCaret(dir){
+  if(edMode==="cm"&&cmView){
+    const st=cmView.state,sel=st.selection.main;let pos=sel.head;
+    if(dir==="left")pos=sel.from===sel.to?Math.max(0,pos-1):sel.from;
+    else if(dir==="right")pos=sel.from===sel.to?Math.min(st.doc.length,pos+1):sel.to;
+    else if(dir==="home")pos=st.doc.lineAt(pos).from;
+    else if(dir==="end")pos=st.doc.lineAt(pos).to;
+    else{const line=st.doc.lineAt(pos),col=pos-line.from,target=line.number+(dir==="up"?-1:1);
+      if(target<1||target>st.doc.lines){cmView.focus();return}
+      const L=st.doc.line(target);pos=L.from+Math.min(col,L.length)}
+    cmView.dispatch({selection:{anchor:pos},scrollIntoView:true});cmView.focus();return}
+  if(edMode==="simple"&&simTa){
+    const ta=simTa,v=ta.value,i=ta.selectionStart,j=ta.selectionEnd;let n=i;
+    if(dir==="left")n=i===j?Math.max(0,i-1):i;
+    else if(dir==="right")n=i===j?Math.min(v.length,i+1):j;
+    else if(dir==="home")n=v.lastIndexOf("\n",i-1)+1;
+    else if(dir==="end"){const e=v.indexOf("\n",i);n=e<0?v.length:e}
+    else{const ls=v.lastIndexOf("\n",i-1)+1,col=i-ls;
+      if(dir==="up"){if(ls===0){ta.focus();return}const pls=v.lastIndexOf("\n",ls-2)+1;n=Math.min(pls+col,ls-1)}
+      else{let e=v.indexOf("\n",i);if(e<0){ta.focus();return}const nes=v.indexOf("\n",e+1);n=Math.min(e+1+col,nes<0?v.length:nes)}}
+    ta.focus();ta.setSelectionRange(n,n);return}
+  if(edMode==="monaco"&&editor){editor.trigger("kb",{left:"cursorLeft",right:"cursorRight",up:"cursorUp",down:"cursorDown"}[dir],null);editor.focus()}}
+$("#keyRow").onclick=e=>{const b=e.target.closest("button");if(!b||!editor)return;if(b.dataset.act){const a=b.dataset.act;
+  if(/^(left|right|up|down|home|end)$/.test(a))return moveCaret(a);
+  if(a==="ctrl")return ctrlMenu();
+  if(a==="esc"){if(!$("#sheet").hidden)return closeSheet();const ai=$("#aiPanel");if(ai&&!ai.hidden)return ai.hidden=true;if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();return}
+  editor.trigger("kb",a,null);return editor.focus()}
   const i=b.dataset.i;if(b.dataset.b){const sel=editor.getSelection();editor.executeEdits("kb",[{range:sel,text:i}]);const p=editor.getPosition();editor.setPosition({lineNumber:p.lineNumber,column:p.column-1})}else editor.trigger("kb","type",{text:i});editor.focus()};
 function palette(){
   const A=startActions();
-  const cmds=[["New File",()=>A.new()],["Open File",()=>A.files()],["Open Folder",()=>A.folder()],["Open Repository",()=>A.repo()],["Open ZIP",()=>A.zip()],["Go to Terminal",()=>setView("terminal")],["Go to Preview",()=>setView("preview")],["Publish",()=>setView("git")],["Download ZIP",()=>zip()],["Switch editor Simple / Auto",()=>{localStorage.setItem("pc.editor",localStorage.getItem("pc.editor")==="simple"?"auto":"simple");save();location.reload()}]];
+  const cmds=[["Search in files",()=>searchSheet()],["Go to line",()=>gotoLine()],["New File",()=>A.new()],["Open File",()=>A.files()],["Open Folder",()=>A.folder()],["Open Repository",()=>A.repo()],["Open ZIP",()=>A.zip()],["Go to Terminal",()=>setView("terminal")],["Go to Preview",()=>setView("preview")],["Publish",()=>setView("git")],["Download ZIP",()=>zip()],["Switch editor Simple / Auto",()=>{localStorage.setItem("pc.editor",localStorage.getItem("pc.editor")==="simple"?"auto":"simple");save();location.reload()}]];
   const items=Object.keys(S.files).sort().map(p=>["Go to file: "+p,()=>{openFile(p);if(isMobile())setView("editor")}]).concat(cmds);
   sheet(`<h3>Commands</h3><input id="palQ" class="in" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Type to filter" style="width:100%;box-sizing:border-box;margin-bottom:8px"><div id="palL" style="max-height:50vh;overflow:auto"></div><button class="cancel">Close</button>`,d=>{
     const q=d.querySelector("#palQ"),L=d.querySelector("#palL");d.querySelector(".cancel").onclick=closeSheet;
@@ -195,6 +227,78 @@ function palette(){
   });
 }
 $("#btnPalette").onclick=()=>{if(edMode==="monaco"&&editor){if(isMobile())setView("editor");editor.focus();editor.trigger("ui","editor.action.quickCommand",null)}else palette()};
+
+/* ---------- phone editing shortcuts (Ctrl menu) ---------- */
+const cmActive=()=>edMode==="cm"&&!!cmView;
+function ctrlMenu(){
+  if(!cmActive())return toast("These shortcuts are for the phone editor");
+  const items=[["Undo","undo","Ctrl+Z"],["Redo","redo","Ctrl+Y"],["Select all","all","Ctrl+A"],["Duplicate line","dup","Ctrl+D"],["Move line up","up","Alt+Up"],["Move line down","down","Alt+Down"],["Indent","indent","Tab"],["Outdent","outdent","Shift+Tab"],["Comment / uncomment","comment","Ctrl+/"],["Go to line","goto","Ctrl+G"],["Save now","save","Ctrl+S"]];
+  sheet(`<h3>Ctrl shortcuts</h3><p>One tap instead of holding Ctrl on a phone keyboard.</p><div class="ctrlG">`+items.map(([l,a,k])=>`<button data-a="${a}"><b>${l}</b><span>${k}</span></button>`).join("")+`</div><button class="cancel">Close</button>`,d=>{
+    d.querySelector(".cancel").onclick=closeSheet;
+    d.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const a=b.dataset.a;if(a==="goto"){closeSheet();return gotoLine()}closeSheet();ctrlDo(a)});
+  });
+}
+function ctrlDo(a){
+  if(!cmActive())return;
+  const st=cmView.state,sel=st.selection.main;
+  if(a==="undo")return PCM.undo(cmView);
+  if(a==="redo")return PCM.redo(cmView);
+  if(a==="all"){cmView.dispatch({selection:{anchor:0,head:st.doc.length}});return cmView.focus()}
+  if(a==="save"){save();return toast("Saved on this device")}
+  const first=st.doc.lineAt(sel.from),last=st.doc.lineAt(sel.to),lines=[];
+  for(let n=first.number;n<=last.number;n++)lines.push(st.doc.line(n));
+  if(a==="dup"){const text=st.sliceDoc(first.from,last.to),off=sel.head-first.from;cmView.dispatch({changes:{from:last.to,insert:"\n"+text},selection:{anchor:last.to+1+off},scrollIntoView:true});return cmView.focus()}
+  if(a==="indent"||a==="outdent"){const ch=lines.map(L=>{if(a==="indent")return {from:L.from,insert:"  "};const m=/^ +/.exec(L.text);if(!m)return null;return {from:L.from,to:L.from+Math.min(2,m[0].length),insert:""}}).filter(Boolean);if(ch.length)cmView.dispatch({changes:ch});return cmView.focus()}
+  if(a==="comment"){const p=(cmCur&&cmCur.path)||"",html=/\.(html?|vue|svg)$/i.test(p),open=html?"<!-- ":"// ",close=html?" -->":"";
+    const isC=lines.every(L=>L.text.slice(/^\s*/.exec(L.text)[0].length).startsWith(open)),ch=[];
+    lines.forEach(L=>{const ind=/^\s*/.exec(L.text)[0].length;
+      if(/^\s*<[!?]/i.test(L.text))return;
+      if(isC){const t=L.text.slice(ind+open.length);ch.push({from:L.from,to:L.to,insert:L.text.slice(0,ind)+(close&&t.endsWith(close)?t.slice(0,-close.length):t)})}
+      else{ch.push({from:L.from+ind,insert:open});if(close)ch.push({from:L.to,insert:close})}});
+    cmView.dispatch({changes:ch});return cmView.focus()}
+  if(a==="up"||a==="down"){const L=st.doc.lineAt(sel.head),off=sel.head-L.from;
+    if(a==="up"){if(L.number===1)return;const P=st.doc.line(L.number-1);
+      cmView.dispatch({changes:[{from:P.from,insert:L.text+"\n"},{from:L.from,to:L.to,insert:P.text}],selection:{anchor:P.from+Math.min(off,L.text.length)},scrollIntoView:true});return cmView.focus()}
+    if(L.number===st.doc.lines)return;const N=st.doc.line(L.number+1);
+    cmView.dispatch({changes:[{from:L.from,to:L.to,insert:N.text},{from:N.from,to:N.to,insert:L.text}],selection:{anchor:L.from+Math.min(off,L.text.length)},scrollIntoView:true});return cmView.focus()}
+}
+function gotoLine(){
+  const total=cmActive()?cmView.state.doc.lines:0;
+  sheet(`<h3>Go to line</h3>${total?`<p>This file has ${total} lines.</p>`:""}<input id="gl" type="number" inputmode="numeric" min="1" placeholder="Line number"><button class="go" id="glo">Go</button><button class="cancel">Close</button>`,d=>{
+    const inp=d.querySelector("#gl");d.querySelector(".cancel").onclick=closeSheet;
+    const go=()=>{const n=parseInt(inp.value,10);if(!n||n<1)return;closeSheet();
+      if(cmActive()){const L=cmView.state.doc.line(Math.min(n,cmView.state.doc.lines));cmView.dispatch({selection:{anchor:L.from},scrollIntoView:true});cmView.focus()}
+      else if(editor){editor.setPosition({lineNumber:n,column:1});editor.focus()}};
+    d.querySelector("#glo").onclick=go;inp.onkeydown=e=>{if(e.key==="Enter")go()};inp.focus()});
+}
+/* ---------- search across files ---------- */
+function searchFiles(q){
+  const qq=q.toLowerCase(),out=[];
+  for(const p of Object.keys(S.files).sort()){
+    const lines=(S.files[p]||"").split("\n");
+    for(let i=0;i<lines.length;i++){const t=lines[i];if(t.toLowerCase().indexOf(qq)<0)continue;
+      out.push({p,n:i+1,text:t.trim().slice(0,120)});if(out.length>=300)return out}
+  }
+  return out;
+}
+function searchSheet(){
+  sheet(`<h3>Search in files</h3><input id="sfq" type="text" placeholder="Text to find in your project" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" style="width:100%;box-sizing:border-box"><p id="sfn" class="muted">Type at least 2 letters</p><div id="sfl" style="max-height:52vh;overflow:auto"></div><button class="cancel">Close</button>`,d=>{
+    const q=d.querySelector("#sfq"),L=d.querySelector("#sfl"),N=d.querySelector("#sfn");d.querySelector(".cancel").onclick=closeSheet;let t=null;
+    const run=()=>{const v=q.value.trim();L.innerHTML="";
+      if(v.length<2){N.textContent="Type at least 2 letters";return}
+      const res=searchFiles(v);N.textContent=res.length?res.length+(res.length>=300?"+ matches (first 300 shown)":" matches"):"No matches";
+      let cur="";
+      res.forEach(r=>{if(r.p!==cur){cur=r.p;const h=document.createElement("div");h.className="muted";h.style.cssText="padding:9px 4px 2px;font-size:11px;letter-spacing:.06em";h.textContent=cur;L.appendChild(h)}
+        const b=document.createElement("button");b.className="opt";
+        const bb=document.createElement("b");bb.textContent="Line "+r.n;
+        const sp=document.createElement("span");sp.textContent=r.text||"(blank line)";
+        b.appendChild(bb);b.appendChild(sp);
+        b.onclick=()=>{closeSheet();openFile(r.p);setView("editor");setTimeout(()=>{try{editor.setPosition({lineNumber:r.n,column:1});editor.focus()}catch(e){}},60)};
+        L.appendChild(b)});
+    };
+    q.oninput=()=>{clearTimeout(t);t=setTimeout(run,160)};q.focus();
+  });
+}
 
 /* ---------- sheets ---------- */
 function sheet(html,init){$("#sheetBody").innerHTML=html;$("#sheet").hidden=false;init&&init($("#sheetBody"));$("#sheet").onclick=e=>{if(e.target.id==="sheet")closeSheet()}}
@@ -213,7 +317,7 @@ async function openRepo(){
     let out=[];
     try{
       const r=await fetch("https://api.github.com/repos/"+v+"/zipball",{headers:H});if(!r.ok)throw new Error("zip "+r.status);
-      const z=await JSZip.loadAsync(await r.arrayBuffer());const names=Object.keys(z.files).filter(n=>!z.files[n].dir);const top=names[0].split("/")[0]+"/";
+      await ensureJSZip();const z=await JSZip.loadAsync(await r.arrayBuffer());const names=Object.keys(z.files).filter(n=>!z.files[n].dir);const top=names[0].split("/")[0]+"/";
       for(const n of names){out.push({path:n.slice(top.length),file:await z.files[n].async("blob")})}
     }catch(e0){
       // the zip download is blocked by browser CORS rules on some setups: read the file tree and fetch text files one by one
@@ -280,7 +384,7 @@ async function openFolder(){
 }
 function openFiles(){pickInput("pcFiles",{multiple:""},files=>load_(files.map(f=>({path:f.name,file:f})),"workspace",!Object.keys(S.files).length))}
 function openZip(){pickInput("pcZip",{accept:".zip,application/zip"},async fs=>{
-  try{const z=await JSZip.loadAsync(fs[0]);const out=[];const names=Object.keys(z.files).filter(n=>!z.files[n].dir);
+  try{await ensureJSZip();const z=await JSZip.loadAsync(fs[0]);const out=[];const names=Object.keys(z.files).filter(n=>!z.files[n].dir);
     const top=names.length&&names.every(n=>n.split("/").length>1&&n.split("/")[0]===names[0].split("/")[0])?names[0].split("/")[0]+"/":"";
     for(const n of names){const b=await z.files[n].async("blob");out.push({path:n.slice(top.length),file:b})}
     load_(out,fs[0].name.replace(/\.zip$/i,""),true)}catch(e){toast("Could not read that ZIP")}})}
@@ -328,7 +432,7 @@ function staticPreview(){
 
 /* ---------- publish ---------- */
 const src=()=>{const e=Object.entries(S.files).filter(([p])=>!SKIP.test(p)&&!/(^|\/)\.env(\.|$)/.test(p));if(!S.files[".gitignore"])e.push([".gitignore","node_modules\ndist\n.env\n.env.*\n.vercel\n.DS_Store\n"]);return e};
-async function zip(){const z=new JSZip();src().forEach(([p,c])=>z.file(p,c));const b=await z.generateAsync({type:"blob"});if(window.AndroidApp){const r=new FileReader();r.onload=()=>{window.AndroidApp.saveFile(S.name+".zip",String(r.result).split(",")[1]);toast("Saved to Downloads")};r.readAsDataURL(b);return}const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=S.name+".zip";a.click();toast("ZIP downloaded")}
+async function zip(){await ensureJSZip();const z=new JSZip();src().forEach(([p,c])=>z.file(p,c));const b=await z.generateAsync({type:"blob"});if(window.AndroidApp){const r=new FileReader();r.onload=()=>{window.AndroidApp.saveFile(S.name+".zip",String(r.result).split(",")[1]);toast("Saved to Downloads")};r.readAsDataURL(b);return}const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=S.name+".zip";a.click();toast("ZIP downloaded")}
 function paste(id){return async()=>{try{$(id).value=(await navigator.clipboard.readText()).trim()}catch(e){toast("Long-press the box and paste")}}}
 function githubSheet(){
   sheet(`<h3>Push to GitHub</h3><p><b>One time:</b></p><ol><li>Tap <a target="_blank" rel="noopener" href="https://github.com/settings/tokens/new?scopes=repo&description=PocketCode&default_expires_at=none"><b>Create token</b></a>. Scopes are filled in. Generate it and copy it.</li><li>Come back and tap <b>Paste</b>. It is saved on this device only.</li></ol>
@@ -395,6 +499,7 @@ async function deploy(){
     throw new Error("Still building. Check vercel.com for the result.")
   }catch(e){say(e.message,"bad")}}
 $("#gPush").onclick=githubSheet;$("#gAll").onclick=publishAll;$("#gDeploy").onclick=vercelSheet;$("#gCodespace").onclick=codespace;$("#gZip").onclick=zip;
+const bFind=$("#btnFind");if(bFind)bFind.onclick=searchSheet;
 
 /* ---------- boot ---------- */
 if(S)renderTree();
@@ -412,8 +517,9 @@ function renderPub(){
   const box=$("#pubCard");if(!box)return;let p=null;try{p=JSON.parse(localStorage.getItem("pc.pub")||"null")}catch(e){}
   if(!p||!localStorage.getItem("pc.gh")){box.hidden=true;return}
   box.hidden=false;
-  box.innerHTML=`<div class="pubh">Connected</div><div class="pubr">GitHub: <a target="_blank" rel="noopener" href="https://github.com/${p.user}/${p.repo}">${p.user}/${p.repo}</a></div><div class="pubr">Live: <a target="_blank" rel="noopener" href="${p.url}">${p.url.replace("https://","")}</a></div><div class="pubr" id="pubStat">Deploy status: checking...</div><button class="blk" id="pubPush">Push changes</button><button class="blk ghost" id="pubRef">Refresh status</button><p id="pubSt" class="muted"></p>`;
+  box.innerHTML=`<div class="pubh">Connected</div><div class="pubr">GitHub: <a target="_blank" rel="noopener" href="https://github.com/${p.user}/${p.repo}">${p.user}/${p.repo}</a></div><div class="pubr">Live: <a target="_blank" rel="noopener" href="${p.url}">${p.url.replace("https://","")}</a></div><div class="pubr" id="pubStat">Deploy status: checking...</div><button class="blk" id="pubPush">Push changes</button><button class="blk" id="pubCopy">Copy live link</button><button class="blk ghost" id="pubRef">Refresh status</button><p id="pubSt" class="muted"></p>`;
   $("#pubRef").onclick=()=>pubStatus(p);
+  $("#pubCopy").onclick=async()=>{try{await navigator.clipboard.writeText(p.url);toast("Live link copied")}catch(e){toast(p.url)}};
   $("#pubPush").onclick=async()=>{const st=$("#pubSt");window.__pf={tok:localStorage.getItem("pc.gh"),repo:p.repo,msg:"Update from PocketCode",st};const r=await pushGithub();if(r){st.className="ok";st.textContent="Pushed. Vercel is building the new version...";setTimeout(()=>pubStatus(p,true),4000)}};
   pubStatus(p);
 }
